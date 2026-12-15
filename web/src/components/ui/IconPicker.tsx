@@ -234,15 +234,16 @@ function cacheSvg(key: string, value: string) {
     svgCache.set(key, value)
 }
 
-export function LucideIconPreview({ name, className = 'h-6 w-6' }: LucideIconPreviewProps) {
+export function LucideIconPreview(props: LucideIconPreviewProps) {
+    return <IconPreviewImage key={props.name} {...props} />
+}
+
+function IconPreviewImage({ name, className = 'h-6 w-6' }: LucideIconPreviewProps) {
     const [svg, setSvg] = useState<string | null>(() => svgCache.get(name) || null)
     const [error, setError] = useState(false)
 
     useEffect(() => {
-        if (svgCache.has(name)) {
-            setSvg(svgCache.get(name)!)
-            return
-        }
+        if (svg) return
 
         let mounted = true
         const loadSvg = async () => {
@@ -262,7 +263,7 @@ export function LucideIconPreview({ name, className = 'h-6 w-6' }: LucideIconPre
         loadSvg()
 
         return () => { mounted = false }
-    }, [name])
+    }, [name, svg])
 
     if (error || !svg) {
         return (

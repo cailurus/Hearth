@@ -39,7 +39,7 @@ interface EditItemDialogProps {
     onFetchIcon: () => void
     saveItem: (e: FormEvent) => void
     // Widget kind
-    widgetKind: 'weather' | 'timezones' | 'metrics' | 'markets' | 'holidays' | 'docker' | 'notes' | 'rss' | 'currency' | null
+    widgetKind: import('../../types').WidgetKind | null
     // Widget save callback (for weather, timezones, markets)
     onSaveWidget?: () => Promise<void>
     widgetSaving?: boolean
@@ -218,7 +218,7 @@ export function EditItemDialog({
                                                     pickWCity(picked, option)
                                                 }}
                                                 options={cityOptions}
-                                                placeholder={t('widgets:weatherCityPlaceholder')}
+                                                placeholder={t('widgets:followDefault')}
                                             />
                                         </label>
                                     </div>

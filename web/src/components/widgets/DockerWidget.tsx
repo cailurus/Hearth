@@ -117,7 +117,7 @@ function DockerView({ data, error, isAdmin }: {
     return <DockerWidget data={data} error={error} isAdmin={isAdmin} />
 }
 
-export const dockerWidget = defineWidget<DockerConfig, DockerResponse>({
+export const dockerWidget = defineWidget<DockerConfig, DockerResponse, 'docker'>({
     kind: 'docker',
     labelKey: 'widgets:docker',
     defaultConfig: DOCKER_DEFAULT_CONFIG,

@@ -8,13 +8,12 @@ import { Modal } from '../ui/Modal'
 import { Spinner } from '../ui/Spinner'
 import { TimezonePicker } from '../pickers/TimezonePicker'
 import { apiPost, apiDownload } from '../../api'
-import type { WeatherSettings } from '../../types'
+import type { SettingsTab, WeatherSettings } from '../../types'
 import type { SiteDraft } from '../../hooks/useSettingsDraft'
 import { CityPicker } from '../pickers/CityPicker'
 import { useCitySearch } from '../../hooks/useCitySearch'
 import { weatherLocation } from '../../utils/weatherLocation'
 
-type SettingsTab = 'general' | 'time' | 'background' | 'account' | 'data'
 
 interface SettingsDialogProps {
     open: boolean
@@ -30,7 +29,8 @@ interface SettingsDialogProps {
     refreshBackground: () => void
     // Account
     onLogout: () => void
-    onReload: () => Promise<void>
+    onRestored: () => Promise<void>
+    flush: () => Promise<boolean>
     // Version
     currentVersion: string | null
     latestVersion: string | null
@@ -49,13 +49,16 @@ export function SettingsDialog({
     bgRefreshErr,
     refreshBackground,
     onLogout,
-    onReload,
+    onRestored,
+    flush,
     currentVersion,
     latestVersion,
     hasUpdate,
 }: SettingsDialogProps) {
     const { t } = useTranslation(['settings', 'common', 'widgets'])
     const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
+    const [mode, setMode] = useState('merge')
+    const [restoring, setRestoring] = useState(false)
     const citySearch = useCitySearch({
         enabled: open && settingsTab === 'general',
         query: siteDraft?.weather.city || '',
@@ -112,7 +115,7 @@ export function SettingsDialog({
         <Modal
             open={open}
             title={t('settings:title')}
-            onClose={onClose}
+            onClose={() => { if (!restoring) onClose() }}
             closeText={t('common:close')}
             maxWidthClass="max-w-2xl"
             containerClassName="items-start pt-[12vh] sm:pt-[16vh]"
@@ -120,7 +123,7 @@ export function SettingsDialog({
             {/* Fixed height so the dialog doesn't visibly resize when the user
                 switches between tabs. Contents that exceed the budget scroll
                 inside the right pane only — the sidebar stays put. */}
-            <div className="flex h-[clamp(420px,60vh,560px)]">
+            <fieldset disabled={restoring} className="flex h-[clamp(420px,60vh,560px)] min-w-0">
                 {/* Left sidebar tabs */}
                 <div className="flex w-32 flex-shrink-0 flex-col border-r border-white/10 pr-4">
                     <button
@@ -549,6 +552,7 @@ export function SettingsDialog({
                                     type="button"
                                     onClick={async () => {
                                         try {
+                                            if (!await flush()) return
                                             const blob = await apiDownload('/api/export')
                                             const url = URL.createObjectURL(blob)
                                             const a = document.createElement('a')
@@ -556,8 +560,8 @@ export function SettingsDialog({
                                             a.download = `hearth-backup-${new Date().toISOString().slice(0, 10)}.json`
                                             a.click()
                                             URL.revokeObjectURL(url)
-                                        } catch {
-                                            // ignore
+                                        } catch (err) {
+                                            window.alert(err instanceof Error ? err.message : t('common:widgetError'))
                                         }
                                     }}
                                     className="rounded-lg bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20"
@@ -570,25 +574,38 @@ export function SettingsDialog({
                             <div className="rounded-lg border border-white/10 bg-white/5 p-3">
                                 <div className="mb-2 text-sm font-semibold text-white/80">{t('settings:importData')}</div>
                                 <div className="mb-3 text-xs text-white/50">{t('settings:importHint')}</div>
-                                <label className="inline-flex cursor-pointer items-center rounded-lg bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20">
+                                <select className="dark-select mb-3 block w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
+                                    aria-label={t('settings:importMode')} value={mode} onChange={e => setMode(e.target.value)}>
+                                    <option value="merge">{t('settings:merge')}</option>
+                                    <option value="replace">{t('settings:replace')}</option>
+                                </select>
+                                <label className="inline-flex cursor-pointer items-center rounded-lg bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20 focus-within:ring-2">
                                     {t('settings:import')}
                                     <input
                                         type="file"
                                         accept=".json"
-                                        className="hidden"
+                                        className="sr-only"
                                         onChange={async (e) => {
                                             const file = e.target.files?.[0]
                                             if (!file) return
                                             e.target.value = ''
-                                            if (!window.confirm(t('settings:importHint'))) return
+                                            setRestoring(true)
                                             try {
-                                                const text = await file.text()
-                                                const data = JSON.parse(text)
-                                                await apiPost('/api/import', data)
-                                                await onReload()
+                                                if (!await flush()) return
+                                                if (file.size > 64 * 1024 * 1024) throw new Error(t('settings:tooLarge'))
+                                                const data: unknown = JSON.parse(await file.text())
+                                                const path = `/api/import?mode=${mode}`
+                                                const { result } = await apiPost<{ result: { groups: number; apps: number; notes: number } }>(`${path}&preview=1`, data)
+                                                const action = t(mode === 'merge' ? 'settings:merge' : 'settings:replace')
+                                                if (!window.confirm(`${action}\n${t('settings:preview', result)}`)) return
+                                                await apiPost(path, data)
+                                                setSiteDraft(null)
+                                                await onRestored()
                                                 window.alert(t('settings:importSuccess'))
-                                            } catch {
-                                                window.alert(t('settings:importFailed'))
+                                            } catch (err) {
+                                                window.alert(`${t('settings:importFailed')}\n${err instanceof Error ? err.message : ''}`)
+                                            } finally {
+                                                setRestoring(false)
                                             }
                                         }}
                                     />
@@ -597,7 +614,7 @@ export function SettingsDialog({
                         </div>
                     )}
                 </div>
-            </div>
+            </fieldset>
         </Modal>
     )
 }

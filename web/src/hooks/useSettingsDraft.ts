@@ -1,8 +1,9 @@
+import { usePendingSave } from './usePendingSave'
 /**
  * useSettingsDraft - 设置草稿管理和自动保存
  */
 
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import type { Settings } from '../types'
 
 export type SiteDraft = Pick<Settings, 'siteTitle' | 'background' | 'time' | 'language' | 'greeting' | 'weather'>
@@ -18,6 +19,7 @@ export interface UseSettingsDraftResult {
     draft: SiteDraft | null
     setDraft: React.Dispatch<React.SetStateAction<SiteDraft | null>>
     saveError: string | null
+    flush: () => Promise<boolean>
     saveDraft: (draft: SiteDraft, mode: 'now' | 'debounce') => void
 }
 
@@ -27,16 +29,14 @@ export function useSettingsDraft({
     systemTimezone,
     onSave,
 }: UseSettingsDraftOptions): UseSettingsDraftResult {
-    const [draft, setDraft] = useState<SiteDraft | null>(null)
-    const [saveError, setSaveError] = useState<string | null>(null)
-
-    const saveSeqRef = useRef(0)
-    const saveTimerRef = useRef<number | null>(null)
-
-    // Initialize draft from settings
+    const [edited, setEdited] = useState<SiteDraft | null>(null)
+    const { schedule, flush, cancel, error } = usePendingSave()
     useEffect(() => {
-        if (!settings || draft) return
+        if (!isAdmin) cancel()
+    }, [isAdmin, cancel])
 
+    const initial = useMemo(() => {
+        if (!settings) return null
         const allowedIntervals = new Set(['0', '1h', '3h', '6h', '12h', '24h'])
         const providerRaw = String(settings.background?.provider ?? '').trim() || 'default'
         const provider = providerRaw === 'bing' ? 'bing_daily' : providerRaw
@@ -50,76 +50,29 @@ export function useSettingsDraft({
                         ? intervalRaw
                         : '0'
 
-        setDraft({
+        return {
             siteTitle: settings.siteTitle,
             language: settings.language || 'zh',
             background: { ...settings.background, provider, interval },
             time: settings.time ? { ...settings.time, timezone: systemTimezone } : settings.time,
             greeting: settings.greeting ?? { enabled: true },
             weather: settings.weather ?? { city: '' },
-        })
-    }, [settings, draft, systemTimezone])
+        }
+    }, [settings, systemTimezone])
+    const draft = edited ?? initial
+    const setDraft = useCallback<UseSettingsDraftResult['setDraft']>((action) => {
+        setEdited(typeof action === 'function' ? action(draft) : action)
+    }, [draft])
 
-    const persistDraft = useCallback(
-        async (draftToSave: SiteDraft) => {
-            if (!isAdmin || !settings) return
+    const saveDraft = useCallback<UseSettingsDraftResult['saveDraft']>((next, timing) => {
+        if (!isAdmin || !settings) return
+        schedule(() => onSave({
+            ...settings,
+            ...next,
+            time: { ...next.time, mode: 'digital', timezone: systemTimezone },
+            weather: { ...next.weather, city: next.weather.city.trim() },
+        }), timing === 'now' ? 0 : 300)
+    }, [isAdmin, settings, onSave, systemTimezone, schedule])
 
-            const token = ++saveSeqRef.current
-            setSaveError(null)
-
-            try {
-                const normalizedTime = draftToSave.time
-                    ? {
-                        ...draftToSave.time,
-                        mode: 'digital' as const,
-                        timezone: systemTimezone,
-                    }
-                    : draftToSave.time
-
-                const next: Settings = {
-                    ...settings,
-                    siteTitle: draftToSave.siteTitle,
-                    language: draftToSave.language,
-                    background: draftToSave.background,
-                    time: normalizedTime,
-                    greeting: draftToSave.greeting,
-                    weather: { ...draftToSave.weather, city: draftToSave.weather.city.trim() },
-                }
-
-                await onSave(next)
-                if (token !== saveSeqRef.current) return
-            } catch (e) {
-                if (token !== saveSeqRef.current) return
-                setSaveError(e instanceof Error ? e.message : 'failed')
-            }
-        },
-        [isAdmin, settings, systemTimezone, onSave]
-    )
-
-    const saveDraft = useCallback(
-        (draftToSave: SiteDraft, mode: 'now' | 'debounce') => {
-            if (saveTimerRef.current) {
-                window.clearTimeout(saveTimerRef.current)
-                saveTimerRef.current = null
-            }
-
-            if (mode === 'now') {
-                void persistDraft(draftToSave)
-                return
-            }
-
-            saveTimerRef.current = window.setTimeout(() => {
-                saveTimerRef.current = null
-                void persistDraft(draftToSave)
-            }, 300)
-        },
-        [persistDraft]
-    )
-
-    return {
-        draft,
-        setDraft,
-        saveError,
-        saveDraft,
-    }
+    return { draft, setDraft, saveError: error, saveDraft, flush }
 }

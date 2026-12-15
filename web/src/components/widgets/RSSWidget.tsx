@@ -97,7 +97,7 @@ function RSSView({ data, error }: {
     return <RSSWidget data={data} error={error} lang={lang} />
 }
 
-export const rssWidget = defineWidget<RSSConfig, RSSResponse>({
+export const rssWidget = defineWidget<RSSConfig, RSSResponse, 'rss'>({
     kind: 'rss',
     labelKey: 'widgets:rss',
     defaultConfig: RSS_DEFAULT_CONFIG,

@@ -32,7 +32,6 @@ export class WidgetBoundary extends Component<WidgetBoundaryProps, WidgetBoundar
     componentDidCatch(error: Error) {
         // Surface the error in the dev console; production logs aggregators
         // can pick it up via the standard window 'error' channel.
-        // eslint-disable-next-line no-console
         console.error('[WidgetBoundary] caught:', error)
     }
 

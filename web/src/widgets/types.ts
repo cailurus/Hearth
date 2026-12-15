@@ -80,8 +80,8 @@ export interface WidgetSlice {
  *   export const fooWidget = defineWidget<FooConfig, FooData>({...})
  * and the rest of the codebase consumes the type-erased WidgetSpec.
  */
-export function defineWidget<TConfig, TData>(
-    spec: WidgetSpec<TConfig, TData>,
-): WidgetSpec {
-    return spec as unknown as WidgetSpec
+export function defineWidget<TConfig, TData, Kind extends string>(
+    spec: WidgetSpec<TConfig, TData> & { kind: Kind },
+): WidgetSpec & { kind: Kind } {
+    return spec as unknown as WidgetSpec & { kind: Kind }
 }

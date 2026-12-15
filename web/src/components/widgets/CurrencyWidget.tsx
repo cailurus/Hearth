@@ -138,7 +138,7 @@ function CurrencyView({ data, error, cfg }: {
     return <CurrencyWidget data={data} error={error} pairs={cfg.pairs} />
 }
 
-export const currencyWidget = defineWidget<CurrencyConfig, CurrencyResponse>({
+export const currencyWidget = defineWidget<CurrencyConfig, CurrencyResponse, 'currency'>({
     kind: 'currency',
     labelKey: 'widgets:currency',
     defaultConfig: CURRENCY_DEFAULT_CONFIG,

@@ -3,6 +3,7 @@
  */
 
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { usePendingSave } from './usePendingSave'
 import { apiGet, apiPost, apiPut } from '../api'
 import type { AppItem, GeocodeResult, IconResolve, WeatherSettings } from '../types'
 import {
@@ -15,9 +16,9 @@ import {
     DEFAULT_MARKET_SYMBOLS,
 } from '../utils'
 import { useCitySearch } from './useCitySearch'
-import { weatherCoordinates, weatherLocation } from '../utils/weatherLocation'
+import { widgetWeather, weatherLocation } from '../utils/weatherLocation'
 
-type WidgetKind = 'weather' | 'timezones' | 'metrics' | 'markets' | 'holidays' | 'docker' | 'notes' | 'rss' | 'currency' | null
+type WidgetKind = import('../types').WidgetKind | null
 
 interface UseWidgetEditorOptions {
     isAdmin: boolean
@@ -40,6 +41,7 @@ interface UseWidgetEditorOptions {
  * Everything the EditItemDialog needs, plus `openEditItem` for callers.
  */
 export interface WidgetEditorResult {
+    closeEditor: () => Promise<void>
     // Dialog-level
     editErr: string | null
     editItem: AppItem | null
@@ -171,8 +173,7 @@ export function useWidgetEditor({
 
     // ── refs ───────────────────────────────────────────────────────
     const widgetLastSavedDescRef = useRef<string>('')
-    const widgetAutoSaveTimerRef = useRef<number | null>(null)
-    const widgetSaveSeqRef = useRef(0)
+    const { schedule, flush, cancel, error: saveError } = usePendingSave()
     const tzNormalizeSeqRef = useRef(0)
 
     // ── city search ───────────────────────────────────────────────
@@ -254,9 +255,9 @@ export function useWidgetEditor({
             setWidgetKind(widgetType)
             const cfg = safeParseJSON(item.description)
             if (widgetType === 'weather') {
-                const city = String(cfg?.city ?? '').trim()
-                setWLocation({ city: city || 'Shanghai, Shanghai, China', ...weatherCoordinates(cfg) })
-                setCityQuery(city || '')
+                const location = widgetWeather(cfg, widgetQueryFromUrl(item.url), { city: '' })
+                setWLocation(location)
+                setCityQuery(location.city)
             }
             if (widgetType === 'timezones') {
                 const clocks = Array.isArray(cfg?.clocks) ? (cfg.clocks as unknown[]) : null
@@ -391,82 +392,33 @@ export function useWidgetEditor({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isAdmin, editDialogOpen, editItemId, widgetKind])
 
-    // Auto-save for metrics/holidays widgets
-    useEffect(() => {
-        if (!isAdmin) return
-        if (!editDialogOpen || !editItem || !editItem.url.startsWith('widget:') || !widgetKind) return
-
-        // Skip auto-save for weather, timezones, markets, and rss - they use manual save button
-        if (widgetKind === 'weather' || widgetKind === 'timezones' || widgetKind === 'markets' || widgetKind === 'rss' || widgetKind === 'currency') return
-
-        if (widgetAutoSaveTimerRef.current) window.clearTimeout(widgetAutoSaveTimerRef.current)
-
-        widgetAutoSaveTimerRef.current = window.setTimeout(() => {
-            const seq = ++widgetSaveSeqRef.current
-            const itemId = editItem.id
-
-            const run = async () => {
-                let description: string | null = null
-                try {
-                    if (widgetKind === 'metrics') {
-                        description = JSON.stringify({
-                            showCpu: !!mShowCpu,
-                            showMem: !!mShowMem,
-                            showDisk: !!mShowDisk,
-                            showNet: !!mShowNet,
-                            refreshSec: mRefreshSec,
-                        })
-                    } else if (widgetKind === 'holidays') {
-                        const countries = normalizeCountryCodes(hCountryCodes)
-                        description = JSON.stringify({ countries })
-                    } else if (widgetKind === 'docker') {
-                        description = JSON.stringify({ refreshSec: dRefreshSec })
-                    }
-
-                    if (description == null) return
-                    if (description === widgetLastSavedDescRef.current) return
-
-                    widgetLastSavedDescRef.current = description
-                    await apiPut(`/api/apps/${itemId}`, {
-                        groupId: editItem.groupId,
-                        name: editItem.name,
-                        description,
-                        url: editItem.url,
-                        iconPath: editItem.iconPath,
-                        iconSource: editItem.iconSource,
-                    })
-
-                    if (widgetSaveSeqRef.current === seq) {
-                        await reload()
-                        setEditItem((prev) => (prev && prev.id === itemId ? { ...prev, description } : prev))
-                    }
-                } catch (e2) {
-                    if (widgetSaveSeqRef.current === seq) {
-                        setEditErr(e2 instanceof Error ? e2.message : 'failed')
-                    }
-                }
-            }
-
-            void run()
-        }, 450)
-
-        return () => {
-            if (widgetAutoSaveTimerRef.current) window.clearTimeout(widgetAutoSaveTimerRef.current)
+    const autoDescription = (() => {
+        switch (widgetKind) {
+            case 'metrics': return JSON.stringify({
+                showCpu: mShowCpu, showMem: mShowMem, showDisk: mShowDisk, showNet: mShowNet, refreshSec: mRefreshSec,
+            })
+            case 'holidays': return JSON.stringify({ countries: normalizeCountryCodes(hCountryCodes) })
+            case 'docker': return JSON.stringify({ refreshSec: dRefreshSec })
+            default: return null
         }
-    }, [
-        isAdmin,
-        editDialogOpen,
-        editItem,
-        widgetKind,
-        mShowCpu,
-        mShowMem,
-        mShowDisk,
-        mShowNet,
-        mRefreshSec,
-        hCountryCodes,
-        dRefreshSec,
-        reload,
-    ])
+    })()
+    useEffect(() => {
+        if (!isAdmin || !editDialogOpen || !editItem || autoDescription === null) {
+            cancel()
+            return
+        }
+        schedule(async () => {
+            if (widgetLastSavedDescRef.current === autoDescription) return
+            const { id, groupId, name, url, iconPath, iconSource } = editItem
+            await apiPut(`/api/apps/${id}`, { groupId, name, url, iconPath, iconSource, description: autoDescription })
+            widgetLastSavedDescRef.current = autoDescription
+            await reload()
+        }, 450)
+    }, [isAdmin, editDialogOpen, editItem, autoDescription, schedule, cancel, reload])
+
+    const closeEditor = async () => {
+        if (await flush()) closeEditDialog()
+    }
 
     // ── handleSaveWidget (weather / timezones / markets) ──────────
     const handleSaveWidget = useCallback(async () => {
@@ -490,7 +442,7 @@ export function useWidgetEditor({
             let description: string | null = null
 
             if (kind === 'weather') {
-                description = JSON.stringify(locationSnapshot)
+                description = JSON.stringify(locationSnapshot.city ? locationSnapshot : { followDefault: true })
             } else if (kind === 'markets') {
                 const symbols = ensureFourMarketSymbols(symbolsSnapshot)
                 description = JSON.stringify({ symbols })
@@ -655,7 +607,8 @@ export function useWidgetEditor({
 
     // ── return ────────────────────────────────────────────────────
     return {
-        editErr,
+        closeEditor,
+        editErr: editErr || saveError,
         editItem,
         editName,
         setEditName,

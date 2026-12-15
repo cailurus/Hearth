@@ -102,12 +102,13 @@ export function useAppStatus(
 
     useEffect(() => {
         if (!enabled) return
+        const epoch = generation.current
         const initial = window.setTimeout(fetchStatus, 0)
         const id = window.setInterval(fetchStatus, intervalMs)
         document.addEventListener('visibilitychange', fetchStatus)
         window.addEventListener('online', fetchStatus)
         return () => {
-            generation.current++
+            generation.current = epoch + 1
             pending.current?.abort()
             pending.current = null
             window.clearTimeout(initial)

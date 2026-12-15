@@ -72,7 +72,7 @@ export function widgetKindFromUrl(url: string): WidgetKind | null {
  * 从 widget URL 中提取查询参数
  */
 export function widgetQueryFromUrl(url: string): URLSearchParams {
-    const s = String(url || '')
+    const s = String(url || '').split('#', 1)[0]
     const i = s.indexOf('?')
     if (i < 0) return new URLSearchParams()
     return new URLSearchParams(s.slice(i + 1))

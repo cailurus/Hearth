@@ -1,5 +1,6 @@
 {
     "weather": "天气",
+    "followDefault": "留空时跟随默认城市",
     "weatherCity": "城市",
     "weatherLocation": "位置",
     "weatherCityPlaceholder": "例如：北京 / Tokyo / Paris",

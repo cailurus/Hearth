@@ -7,10 +7,6 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { usePrefersReducedMotion } from '../../hooks'
 
-interface SnowEffectProps {
-    onClose?: () => void
-}
-
 interface Snowflake {
     x: number
     y: number
@@ -148,7 +144,7 @@ function SnowCanvas() {
     )
 }
 
-export function SnowEffect(_props: SnowEffectProps) {
+export function SnowEffect() {
     const reduce = usePrefersReducedMotion()
     if (typeof document === 'undefined') return null
     if (reduce) return null

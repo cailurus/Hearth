@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { Cpu, HardDrive, MemoryStick, Upload, Download } from 'lucide-react'
 import type { HostMetrics } from '../../types'
 import type { MetricsConfig } from '../../types/ui'
@@ -16,7 +15,7 @@ function formatCpuModel(model: string | undefined, compact: boolean = false): st
     if (!raw) return ''
 
     // 移除常见的无用后缀
-    let cleaned = raw
+    const cleaned = raw
         .replace(/\s+/g, ' ')
         .replace(/\(TM\)/gi, '')
         .replace(/\(R\)/gi, '')
@@ -101,7 +100,7 @@ interface MetricsWidgetProps {
 export function MetricsWidget({ data, netRate, config, lang }: MetricsWidgetProps) {
     const t = (zh: string, en: string) => (lang === 'en' ? en : zh)
 
-    const items = useMemo(() => {
+    const items = (() => {
         if (!data) return []
 
         const result: Array<{
@@ -158,7 +157,7 @@ export function MetricsWidget({ data, netRate, config, lang }: MetricsWidgetProp
         }
 
         return result
-    }, [data, netRate, config, lang])
+    })()
 
     if (!data) {
         return (
@@ -169,13 +168,13 @@ export function MetricsWidget({ data, netRate, config, lang }: MetricsWidgetProp
     }
 
     // 根据容器宽度决定使用精简版还是超短版
-    const cpuModelDisplay = useMemo(() => {
+    const cpuModelDisplay = (() => {
         if (!data?.cpuModel) return null
         return {
             full: formatCpuModel(data.cpuModel, false),
             compact: formatCpuModel(data.cpuModel, true),
         }
-    }, [data?.cpuModel])
+    })()
 
     return (
         <div className="flex flex-col gap-2 h-full">

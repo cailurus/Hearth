@@ -88,7 +88,7 @@ function HolidaysView({ data, error }: {
     return <HolidaysWidget data={data} error={error} />
 }
 
-export const holidaysWidget = defineWidget<HolidaysConfig, HolidaysResponse>({
+export const holidaysWidget = defineWidget<HolidaysConfig, HolidaysResponse, 'holidays'>({
     kind: 'holidays',
     labelKey: 'widgets:upcomingHolidays',
     defaultConfig: HOLIDAYS_DEFAULT_CONFIG,

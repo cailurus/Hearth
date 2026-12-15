@@ -2,7 +2,7 @@
  * Hook for managing video background download and state
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
 // Video is stored in public/assets/videos/rain.mp4
 // In Docker, this file doesn't exist - need to download from GitHub
@@ -21,6 +21,7 @@ interface VideoBackgroundState {
     downloadProgress: number
     error: string | null
     isReady: boolean
+    playbackFailed: () => void
 }
 
 async function openDB(): Promise<IDBDatabase> {
@@ -63,9 +64,9 @@ async function saveVideoToDB(blob: Blob): Promise<void> {
     })
 }
 
-async function checkLocalVideo(): Promise<boolean> {
+async function checkLocalVideo(signal: AbortSignal): Promise<boolean> {
     try {
-        const response = await fetch(LOCAL_VIDEO_PATH, { method: 'HEAD' })
+        const response = await fetch(LOCAL_VIDEO_PATH, { method: 'HEAD', signal })
         // Check if file exists and has reasonable size (not an error page)
         const contentLength = response.headers.get('content-length')
         return response.ok && contentLength !== null && parseInt(contentLength, 10) > 1000000
@@ -80,108 +81,91 @@ export function useVideoBackground(enabled: boolean): VideoBackgroundState {
     const [downloadProgress, setDownloadProgress] = useState(0)
     const [error, setError] = useState<string | null>(null)
     const [isReady, setIsReady] = useState(false)
-    const objectUrlsRef = useRef<string[]>([])
+    const [attempt, setAttempt] = useState(0)
+    const skipBrokenSource = useRef(false)
 
-    // Helper to track and set object URLs
-    const setObjectUrl = useCallback((url: string | null) => {
-        setVideoUrl(url)
-        if (url && url.startsWith('blob:')) {
-            objectUrlsRef.current.push(url)
-        }
-    }, [])
+    useEffect(() => {
+        if (!enabled) return
+        const controller = new AbortController()
+        const { signal } = controller
+        const deadline = window.setTimeout(() => controller.abort(), 45000)
+        let disposed = false
+        let objectUrl: string | undefined
 
-    // Revoke all tracked object URLs
-    const revokeAllUrls = useCallback(() => {
-        for (const u of objectUrlsRef.current) {
-            URL.revokeObjectURL(u)
-        }
-        objectUrlsRef.current = []
-    }, [])
-
-    const downloadVideo = useCallback(async () => {
-        setIsDownloading(true)
-        setDownloadProgress(0)
-        setError(null)
-
-        try {
-            const response = await fetch(GITHUB_VIDEO_URL)
-            if (!response.ok) {
-                throw new Error(`Failed to download: ${response.status}`)
+        const load = async () => {
+            if (!skipBrokenSource.current && await checkLocalVideo(signal)) return LOCAL_VIDEO_PATH
+            signal.throwIfAborted()
+            const cached = skipBrokenSource.current ? null : await getVideoFromDB()
+            signal.throwIfAborted()
+            if (cached?.size) {
+                objectUrl = URL.createObjectURL(cached)
+                return objectUrl
             }
-
-            const contentLength = response.headers.get('content-length')
-            const total = contentLength ? parseInt(contentLength, 10) : 0
-
-            const reader = response.body?.getReader()
-            if (!reader) {
-                throw new Error('No reader available')
-            }
-
+            setIsDownloading(true)
+            setDownloadProgress(0)
+            const response = await fetch(GITHUB_VIDEO_URL, { signal })
+            if (!response.ok || !response.body) throw new Error('Video unavailable')
+            const total = Number(response.headers.get('content-length'))
+            const reader = response.body.getReader()
             const chunks: BlobPart[] = []
             let received = 0
-
             while (true) {
                 const { done, value } = await reader.read()
+                signal.throwIfAborted()
                 if (done) break
                 chunks.push(value.slice().buffer)
                 received += value.length
-                if (total > 0) {
-                    setDownloadProgress(Math.round((received / total) * 100))
-                }
+                if (total > 0) setDownloadProgress(Math.round(received * 100 / total))
             }
-
+            if (!received) throw new Error('Empty video')
             const blob = new Blob(chunks, { type: 'video/mp4' })
-            await saveVideoToDB(blob)
-
-            const url = URL.createObjectURL(blob)
-            setObjectUrl(url)
-            setIsReady(true)
-        } catch (e) {
-            setError(e instanceof Error ? e.message : 'Download failed')
-        } finally {
-            setIsDownloading(false)
+            void saveVideoToDB(blob).catch(() => { /* Playback works without persistent storage. */ })
+            objectUrl = URL.createObjectURL(blob)
+            return objectUrl
         }
-    }, [])
+
+        const fail = () => {
+            if (disposed) return
+            setIsReady(false)
+            setIsDownloading(false)
+            setError('Video unavailable')
+        }
+        signal.addEventListener('abort', fail)
+        void load().then(url => {
+            if (disposed || signal.aborted) return
+            setVideoUrl(url)
+            setError(null)
+            setIsReady(true)
+            skipBrokenSource.current = false
+        }).catch(fail).finally(() => {
+            window.clearTimeout(deadline)
+            if (!disposed) setIsDownloading(false)
+        })
+        return () => {
+            disposed = true
+            window.clearTimeout(deadline)
+            controller.abort()
+            if (objectUrl) URL.revokeObjectURL(objectUrl)
+        }
+    }, [enabled, attempt])
 
     useEffect(() => {
-        if (!enabled) {
-            revokeAllUrls()
-            setVideoUrl(null)
-            setIsReady(false)
-            return
-        }
-
-        let cancelled = false
-
-        const init = async () => {
-            const localExists = await checkLocalVideo()
-            if (cancelled) return
-
-            if (localExists) {
-                setVideoUrl(LOCAL_VIDEO_PATH)
-                setIsReady(true)
-                return
-            }
-
-            const cachedBlob = await getVideoFromDB()
-            if (cancelled) return
-
-            if (cachedBlob) {
-                setObjectUrl(URL.createObjectURL(cachedBlob))
-                setIsReady(true)
-                return
-            }
-
-            await downloadVideo()
-        }
-
-        void init()
-
+        if (!enabled || !error) return
+        const retry = () => { if (!document.hidden) setAttempt(value => value + 1) }
+        const timer = window.setInterval(retry, 60000)
+        window.addEventListener('online', retry)
+        document.addEventListener('visibilitychange', retry)
         return () => {
-            cancelled = true
-            revokeAllUrls()
+            window.clearInterval(timer)
+            window.removeEventListener('online', retry)
+            document.removeEventListener('visibilitychange', retry)
         }
-    }, [enabled, downloadVideo, setObjectUrl, revokeAllUrls])
+    }, [enabled, error])
 
-    return { videoUrl, isDownloading, downloadProgress, error, isReady }
+    const playbackFailed = () => {
+        skipBrokenSource.current = true
+        setIsReady(false)
+        setError('Video playback failed')
+    }
+    return { videoUrl, isDownloading, downloadProgress, error, isReady, playbackFailed }
 }

@@ -5,12 +5,12 @@
 /**
  * Widget 类型
  */
-export type WidgetKind = 'weather' | 'metrics' | 'timezones' | 'markets' | 'holidays' | 'docker' | 'notes' | 'rss' | 'currency'
+export type WidgetKind = import('../widgets/registry').WidgetKind | 'metrics'
 
 /**
  * 设置对话框标签页
  */
-export type SettingsTab = 'general' | 'time' | 'background' | 'account'
+export type SettingsTab = 'general' | 'time' | 'background' | 'account' | 'data'
 
 /**
  * 图标模式

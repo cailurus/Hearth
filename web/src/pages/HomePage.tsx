@@ -18,6 +18,7 @@ import { VpnModeToggle } from '../components/layout/VpnModeToggle'
 import { useQuickLaunch } from '../hooks/useQuickLaunch'
 import { useAppStatus } from '../hooks/useAppStatus'
 import { useVersionCheck } from '../hooks/useVersionCheck'
+import { usePageVisible } from '../hooks/usePageVisible'
 import { SettingsDialog, LoginDialog, CreateGroupDialog, AddItemDialog, ChangePasswordDialog, OnboardingWizard } from '../components/dialogs'
 import { WidgetDataProvider } from '../contexts/WidgetDataContext'
 import { VpnModeProvider } from '../contexts/VpnModeContext'
@@ -31,8 +32,7 @@ import { SakuraEffect } from '../components/effects/SakuraEffect'
 import { FireflyEffect } from '../components/effects/FireflyEffect'
 import { StarEffect } from '../components/effects/StarEffect'
 
-const EFFECTS = ['snow', 'rain', 'sakura', 'firefly', 'star'] as const
-type EffectType = typeof EFFECTS[number]
+type EffectType = 'snow' | 'rain' | 'sakura' | 'firefly' | 'star'
 
 // seasonalEffect returns the atmosphere effect that matches the current
 // (Northern Hemisphere) season. Used as the deterministic first pick when
@@ -115,7 +115,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
     }, [me])
     const dismissOnboarding = () => {
         setOnboardingOpen(false)
-        try { window.localStorage.setItem(ONBOARDED_KEY, '1') } catch {}
+        try { window.localStorage.setItem(ONBOARDED_KEY, '1') } catch { /* Storage may be disabled. */ }
     }
 
     // ── Daily quote ────────────────────────────────────────────
@@ -123,7 +123,8 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
         lang, data: null, error: null, refreshing: false,
     })
     const [quoteRefresh, setQuoteRefresh] = useState(0)
-    const quoteEnabled = !!settings && settings.greeting?.enabled !== false
+    const visible = usePageVisible()
+    const quoteEnabled = visible && !!settings && settings.greeting?.enabled !== false
     const quote = quoteState.lang === lang ? quoteState.data : null
     useEffect(() => {
         if (!quoteEnabled) return
@@ -195,6 +196,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
     const bgRefresh = useBackgroundRefresh({
         isAdmin,
         currentProvider: settings?.background?.provider || 'default',
+        interval: settings?.background?.interval,
         draftProvider: siteDraft?.background?.provider,
     })
 
@@ -202,7 +204,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
 
     // Video background
     const isVideoBackground = settings?.background?.provider === 'default_video'
-    const { videoUrl, isDownloading, downloadProgress, isReady: videoReady } = useVideoBackground(isVideoBackground)
+    const { videoUrl, isDownloading, downloadProgress, isReady: videoReady, error: videoError, playbackFailed } = useVideoBackground(isVideoBackground)
 
     // Background blur: prefer draft (live slider value) over saved settings
     const bgBlur = siteDraft?.background?.blur ?? settings?.background?.blur ?? (isVideoBackground ? 0 : 3)
@@ -214,6 +216,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
     const widgetData = useWidgets({
         apps,
         lang,
+        notesKey: JSON.stringify([me?.admin, me?.username, dashboard.notesRevision]),
         defaultCity: settings?.weather?.city,
         defaultLat: settings?.weather?.lat,
         defaultLon: settings?.weather?.lon,
@@ -320,8 +323,8 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
             if (!isAdmin) return
             try {
                 await actionsRef.current.deleteGroup(groupId)
-            } catch {
-                // ignore
+            } catch (err) {
+                window.alert(err instanceof Error ? err.message : i18n.t('widgets:requestFailed'))
             }
         },
         [isAdmin]
@@ -341,7 +344,12 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
 
     const title = settings?.siteTitle || 'Hearth'
     const baseBgUrl = bg?.imageUrl || '/api/background/image'
-    const bgUrl = baseBgUrl + (baseBgUrl.includes('?') ? '&' : '?') + `v=${bgRefresh.bgNonce}`
+    const bgParams = new URLSearchParams({
+        v: String(bgRefresh.bgNonce),
+        provider: settings?.background?.provider ?? bg?.provider ?? 'default',
+        query: settings?.background?.unsplashQuery ?? '',
+    })
+    const bgUrl = baseBgUrl + (baseBgUrl.includes('?') ? '&' : '?') + bgParams
 
     useEffect(() => {
         const siteTitle = String(settings?.siteTitle ?? '').trim()
@@ -353,6 +361,8 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
     }, [lang, settings?.siteTitle])
 
     const onLogout = async () => {
+        if (!await settingsDraft.flush()) return
+        setSiteDraft(null)
         try {
             await actions.logout()
         } finally {
@@ -375,11 +385,12 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
             }}
         >
             <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-black">
-                {isVideoBackground ? (
+                {isVideoBackground && !videoError ? (
                     <>
                         {videoReady && videoUrl ? (
                             <video
                                 src={videoUrl}
+                                onError={playbackFailed}
                                 autoPlay
                                 loop
                                 muted
@@ -658,7 +669,11 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
 
             <SettingsDialog
                 open={dialogs.settings}
-                onClose={() => closeDialog('settings')}
+                onClose={async () => {
+                    if (!await settingsDraft.flush()) return
+                    setSiteDraft(null)
+                    closeDialog('settings')
+                }}
                 siteDraft={siteDraft}
                 setSiteDraft={setSiteDraft}
                 schedulePersistSiteDraft={schedulePersistSiteDraft}
@@ -668,7 +683,8 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                 bgRefreshErr={bgRefresh.error}
                 refreshBackground={bgRefresh.refresh}
                 onLogout={onLogout}
-                onReload={actions.reload}
+                onRestored={actions.restored}
+                flush={settingsDraft.flush}
                 currentVersion={versionCheck.currentVersion}
                 latestVersion={versionCheck.latestVersion}
                 hasUpdate={versionCheck.hasUpdate}
@@ -688,7 +704,6 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                 onClose={() => closeDialog('addItem')}
                 groupId={addItemGroupId}
                 groupKind={addItemGroupKind}
-                defaultWeather={settings?.weather}
                 onSubmit={async (data) => {
                     await actions.createApp(data)
                 }}
@@ -696,7 +711,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
 
             <EditItemDialog
                 open={dialogs.edit}
-                onClose={() => closeDialog('edit')}
+                onClose={editor.closeEditor}
                 {...editor}
             />
 

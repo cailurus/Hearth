@@ -16,7 +16,6 @@ interface AddItemDialogProps {
     groupId: string | null
     groupKind: 'system' | 'app' | 'bookmark'
     onSubmit: (data: AddItemData) => Promise<void>
-    defaultWeather?: WeatherSettings
 }
 
 interface AddItemData {
@@ -41,7 +40,7 @@ const WIDGET_TYPES: { kind: WidgetKind; labelKey: string }[] = [
 ]
 
 const DEFAULT_WIDGET_CONFIG: Record<WidgetKind, object | null> = {
-    weather: { city: 'Shanghai, Shanghai, China', lat: 31.23234, lon: 121.4691 },
+    weather: { followDefault: true },
     metrics: { showCpu: true, showMem: true, showDisk: true, showNet: true, refreshSec: 1 },
     markets: { symbols: ['BTC', 'ETH', 'AAPL', 'MSFT'] },
     holidays: { countries: ['CN', 'US'] },
@@ -69,7 +68,6 @@ export function AddItemDialog({
     groupId,
     groupKind,
     onSubmit,
-    defaultWeather,
 }: AddItemDialogProps) {
     const { t, i18n } = useTranslation(['home', 'common', 'widgets'])
 
@@ -172,7 +170,7 @@ export function AddItemDialog({
             setLoading(true)
             try {
                 const widgetName = WIDGET_LABEL_KEYS[kind] ? t(WIDGET_LABEL_KEYS[kind] as never) : kind
-                const config = kind === 'weather' ? { ...weather, city: weather.city.trim() } : DEFAULT_WIDGET_CONFIG[kind]
+                const config = kind === 'weather' && weather.city.trim() ? { ...weather, city: weather.city.trim() } : DEFAULT_WIDGET_CONFIG[kind]
                 await onSubmit({
                     groupId,
                     name: String(widgetName),
@@ -292,10 +290,10 @@ export function AddItemDialog({
                                 onChange={(city) => setWeather(weatherLocation(city))}
                                 onPick={(city, option) => setWeather(weatherLocation(city, option))}
                                 options={citySearch.options}
-                                placeholder={t('widgets:weatherCityPlaceholder')}
+                                placeholder={t('widgets:followDefault')}
                             />
                         </label>
-                        <button type="button" disabled={loading || !weather.city.trim()}
+                        <button type="button" disabled={loading}
                             onClick={() => handleAddWidget('weather')}
                             className="rounded-lg bg-white/10 px-4 py-2 text-sm hover:bg-white/20 disabled:opacity-50">
                             {t('widgets:add')}
@@ -308,7 +306,7 @@ export function AddItemDialog({
                             key={widget.kind}
                             onClick={() => {
                                 if (widget.kind === 'weather') {
-                                    setWeather(defaultWeather?.city ? { ...defaultWeather } : DEFAULT_WIDGET_CONFIG.weather as WeatherSettings)
+                                    setWeather({ city: '' })
                                     setWeatherPicking(true)
                                 } else {
                                     void handleAddWidget(widget.kind)

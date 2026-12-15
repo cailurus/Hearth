@@ -109,7 +109,7 @@ function WeatherView({ data, error, cfg }: {
     return <WeatherWidget data={data} error={error} cityName={cfg.city || undefined} />
 }
 
-export const weatherWidget = defineWidget<WeatherConfig, Weather>({
+export const weatherWidget = defineWidget<WeatherConfig, Weather, 'weather'>({
     kind: 'weather',
     labelKey: 'widgets:weather',
     defaultConfig: WEATHER_DEFAULT_CONFIG,
