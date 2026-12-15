@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { apiGet } from '../api'
 import i18n from '../i18n'
 import type { AppItem, HostMetrics, Weather } from '../types'
-import { safeParseJSON, widgetKindFromUrl, widgetQueryFromUrl } from '../utils'
+import { safeParseJSON, widgetCountries, widgetKindFromUrl, widgetQueryFromUrl } from '../utils'
 import { usePageVisible } from './usePageVisible'
 import { widgetWeather, weatherExpired } from '../utils/weatherLocation'
 import { getWidget } from '../widgets/registry'
@@ -64,9 +64,12 @@ export function useWidgets({ apps, lang, notesKey, defaultCity, defaultLat, defa
             const fetchData = spec.fetchData
             liveIDs.add(app.id)
             const saved = safeParseJSON(app.description)
-            const cfg = kind === 'weather'
-                ? widgetWeather(saved, widgetQueryFromUrl(app.url), { city: defaultCity ?? '', lat: defaultLat, lon: defaultLon })
-                : { ...configObject(spec.defaultConfig), ...configObject(saved) }
+            let cfg: object = { ...configObject(spec.defaultConfig), ...configObject(saved) }
+            if (kind === 'weather') {
+                cfg = widgetWeather(saved, widgetQueryFromUrl(app.url), { city: defaultCity ?? '', lat: defaultLat, lon: defaultLon })
+            } else if (kind === 'holidays') {
+                cfg = { countries: widgetCountries(saved?.countries, app.url) }
+            }
             const configKey = JSON.stringify([kind, cfg])
             const key = `${lang}:${configKey}`
             const previous = active.get(app.id)
@@ -153,10 +156,11 @@ export function useWidgets({ apps, lang, notesKey, defaultCity, defaultLat, defa
             })
             setById((prev) => {
                 const old = previous?.configKey === configKey ? prev.get(app.id) : undefined
+                const data = kind === 'weather' && weatherExpired(old?.data as Weather | null) ? null : old?.data ?? null
                 const next = new Map(prev)
                 next.set(app.id, {
-                    kind, data: old?.data ?? null, error: null,
-                    refresh: () => { void load(true) }, loading: old?.data == null, refreshing: old?.data != null,
+                    kind, data, error: null,
+                    refresh: () => { void load(true) }, loading: data == null, refreshing: data != null,
                 })
                 return next
             })

@@ -30,6 +30,7 @@ export function useSettingsDraft({
     onSave,
 }: UseSettingsDraftOptions): UseSettingsDraftResult {
     const [edited, setEdited] = useState<SiteDraft | null>(null)
+    if (!isAdmin && edited) setEdited(null)
     const { schedule, flush, cancel, error } = usePendingSave()
     useEffect(() => {
         if (!isAdmin) cancel()

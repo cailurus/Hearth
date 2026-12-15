@@ -10,6 +10,7 @@ import {
     normalizeCountryCodes,
     widgetKindFromUrl,
     widgetQueryFromUrl,
+    widgetCountries,
     safeParseJSON,
     ensureFourMarketSymbols,
     DEFAULT_CLOCKS,
@@ -302,14 +303,7 @@ export function useWidgetEditor({
                 setCityQuery('')
             }
             if (widgetType === 'holidays') {
-                const countries = Array.isArray(cfg?.countries) ? (cfg?.countries as unknown[]) : null
-                let norm = normalizeCountryCodes(countries ? countries.map((x) => String(x ?? '')) : [])
-                if (norm.length === 0) {
-                    const qp = widgetQueryFromUrl(item.url)
-                    const raw = String(qp.get('countries') || qp.get('c') || '').trim()
-                    if (raw) norm = normalizeCountryCodes(raw.split(/[,;\s]+/g).filter(Boolean))
-                }
-                setHCountryCodes(norm.length ? norm : ['CN', 'US'])
+                setHCountryCodes(widgetCountries(cfg?.countries, item.url))
                 setHCountryQuery('')
                 setCityQuery('')
             }

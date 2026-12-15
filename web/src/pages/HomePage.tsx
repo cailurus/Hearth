@@ -51,10 +51,15 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
     const [dashboard, actions] = useDashboard()
     const { me, settings, bg, groups, apps, error } = dashboard
 
-    const { dialogs, openDialog, closeDialog, openContextMenu, contextMenuPos, openAddItem, addItemGroupId, addItemGroupKind } = useDialogState(initialDialog === 'login')
+    const { dialogs, openDialog, closeDialog, closeAll, openContextMenu, contextMenuPos, openAddItem, addItemGroupId, addItemGroupKind } = useDialogState(initialDialog === 'login')
 
     const { t: tr } = useTranslation(['home', 'common'])
     const isAdmin = !!me?.admin
+    const wasAdmin = useRef(false)
+    useEffect(() => {
+        if (wasAdmin.current && !isAdmin) closeAll()
+        wasAdmin.current = isAdmin
+    }, [isAdmin, closeAll])
     const lang: 'zh' | 'en' = settings?.language === 'en' ? 'en' : 'zh'
 
     // Sync i18next language with settings

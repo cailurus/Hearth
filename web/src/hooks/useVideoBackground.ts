@@ -84,6 +84,14 @@ export function useVideoBackground(enabled: boolean): VideoBackgroundState {
     const [attempt, setAttempt] = useState(0)
     const skipBrokenSource = useRef(false)
 
+    // Cleanup revokes any blob URL. A later switch back must start a fresh load.
+    if (!enabled && (videoUrl || isReady || isDownloading || error)) {
+        setVideoUrl(null)
+        setIsReady(false)
+        setIsDownloading(false)
+        setError(null)
+    }
+
     useEffect(() => {
         if (!enabled) return
         const controller = new AbortController()

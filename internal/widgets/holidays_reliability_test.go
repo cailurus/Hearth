@@ -202,13 +202,16 @@ func TestHolidayPersistentSnapshotPrecedesBundle(t *testing.T) {
 	if err := holidayYearCache.SetPersistence(dir); err != nil {
 		t.Fatal(err)
 	}
+	if seeded, err := ensureBundledChinaYear(2027); err != nil || !seeded {
+		t.Fatalf("empty pre-publication snapshot masked the new calendar: %v", err)
+	}
 	var calls atomic.Int32
 	useFeedFixtureTransport(t, func(*http.Request) (*http.Response, error) {
 		calls.Add(1)
 		return nil, errors.New("offline fixture")
 	})
 	out, err := UpcomingPublicHolidays(context.Background(), []string{"CN"}, time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC), 3)
-	if err != nil || len(out.Items) != 1 || out.Items[0].Name != "Persistent fixture" ||
+	if err != nil || len(out.Items) != 3 || out.Items[0].Name != "Persistent fixture" || out.Items[1].Date != "2027-01-01" ||
 		out.FetchedAt != original.FetchedAt.Unix() || calls.Load() != 0 {
 		t.Fatalf("persisted calendar overwritten or refetched: %+v, %v; calls=%d", out, err, calls.Load())
 	}
@@ -271,7 +274,7 @@ func TestHolidayUnpublishedRefreshCannotReplacePublishedSnapshot(t *testing.T) {
 	resetHolidayFixtureCache(t)
 	holidayYearCache = newFeedCache[holidayYearData](time.Nanosecond, 2*365*24*time.Hour)
 	ensureBundledChinaYear(2026)
-	holidayYearCache.Set(holidayYearKey("CN", 2027), holidayYearData{HolidaySource: holidayAttribution("CN")})
+	ensureBundledChinaYear(2027)
 	release := make(chan struct{})
 	var calls atomic.Int32
 	useFeedFixtureTransport(t, func(req *http.Request) (*http.Response, error) {
@@ -285,7 +288,7 @@ func TestHolidayUnpublishedRefreshCannotReplacePublishedSnapshot(t *testing.T) {
 	})
 	now := time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC)
 	first, err := UpcomingPublicHolidays(context.Background(), []string{"CN"}, now, 3)
-	if err != nil || !first.Refreshing || !first.Stale || len(first.Items) != 2 {
+	if err != nil || !first.Refreshing || !first.Stale || len(first.Items) != 3 {
 		t.Errorf("stale calendar not served during refresh: %+v, %v", first, err)
 	}
 	waitFeedFixture(t, func() bool { return calls.Load() == 2 })

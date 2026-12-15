@@ -6,6 +6,7 @@ export function usePendingSave() {
     const pending = useRef<(() => Promise<void>) | null>(null)
     const running = useRef<Promise<boolean> | null>(null)
     const timer = useRef<number | undefined>(undefined)
+    const generation = useRef(0)
     const [error, setError] = useState<string | null>(null)
 
     const flush = useCallback(async (): Promise<boolean> => {
@@ -16,12 +17,13 @@ export function usePendingSave() {
         const drain = async () => {
             while (pending.current) {
                 const write = pending.current
+                const started = generation.current
                 pending.current = null
                 try {
                     await write()
                     setError(null)
                 } catch (err) {
-                    if (pending.current) continue
+                    if (pending.current || started !== generation.current) continue
                     pending.current = write
                     setError(err instanceof Error ? err.message : 'Save failed')
                     return false
@@ -41,8 +43,10 @@ export function usePendingSave() {
     }, [flush])
 
     const cancel = useCallback(() => {
+        generation.current++
         window.clearTimeout(timer.current)
         pending.current = null
+        setError(null)
     }, [])
     useEffect(() => cancel, [cancel])
     return { schedule, flush, cancel, error }

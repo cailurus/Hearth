@@ -93,7 +93,8 @@ func seedChinaHolidayYear(c *cache.Cache[holidayYearData], assets fs.FS, year in
 	}
 	bundledCalendarMu.Lock()
 	defer bundledCalendarMu.Unlock()
-	if _, ok := c.GetStale(holidayYearKey("CN", year)); ok {
+	// An older install may have cached the year's empty pre-publication feed.
+	if existing, ok := c.GetStale(holidayYearKey("CN", year)); ok && existing.Published {
 		return false, nil
 	}
 	// Read persisted data first, then use the verified offline snapshot.

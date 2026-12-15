@@ -36,6 +36,8 @@ async function exerciseDashboard() {
         { id: 'notes', groupId: 'sys', name: 'Notes', url: 'widget:notes' },
         { id: 'legacy', groupId: 'sys', name: 'Weather', url: 'widget:weather?city=Paris#forecast' },
         { id: 'app', groupId: 'links', name: 'Test link', url: location.origin },
+        { id: 'follow', groupId: 'sys', name: 'Default city', url: 'widget:weather', description: '{"followDefault":true}' },
+        { id: 'calendar', groupId: 'sys', name: 'Holidays', url: 'widget:holidays?c=CN#today' },
     ].map((app, sortOrder) => ({ ...app, sortOrder }))
     let settings = {
         language: 'en', siteTitle: 'Fixture', greeting: { enabled: false },
@@ -52,7 +54,9 @@ async function exerciseDashboard() {
     let backgroundCalls = 0
     let savedInterval = 0
     let previewed = false
-    let weatherCity = ''
+    const cities = new Set()
+    let calendarQuery
+    let rejectFirstEdit = true
     let videoAttempts = 0
     let flakyApps = false
     let shownAlert = ''
@@ -89,11 +93,20 @@ async function exerciseDashboard() {
                 statusCalls++
                 return json({ items: [] })
             case '/api/apps/metrics':
+                if (rejectFirstEdit) {
+                    rejectFirstEdit = false
+                    return json({ error: 'Test write failure' }, 503)
+                }
                 savedInterval = JSON.parse(JSON.parse(options.body).description).refreshSec
                 return json({ ok: true })
-            case '/api/widgets/weather':
-                weatherCity = url.searchParams.get('city')
-                return json({ city: weatherCity, temperatureC: 20, windSpeedKph: 5, daily: [], fetchedAt: Math.floor(Date.now() / 1000) })
+            case '/api/widgets/weather': {
+                const city = url.searchParams.get('city')
+                cities.add(city)
+                return json({ city, temperatureC: 20, windSpeedKph: 5, weatherCode: 0, daily: [], fetchedAt: Math.floor(Date.now() / 1000) })
+            }
+            case '/api/widgets/holidays':
+                calendarQuery = url.searchParams
+                return json({ items: [] })
             case '/api/metrics/host':
                 metricsCalls++
                 return json({ cpuPercent: 4, memPercent: 10, diskPercent: 10, collectedAt: Date.now() })
@@ -102,8 +115,9 @@ async function exerciseDashboard() {
                 return json([{ id: 'note', title: note, updatedAt: 1 }])
             case '/api/import':
                 if (url.searchParams.has('preview')) {
+                    check(settings.siteTitle === 'Pending title', 'Restore skipped a pending save')
                     previewed = true
-                    return json({ result: { groups: 2, apps: 4, notes: 1 } })
+                    return json({ result: { groups: 2, apps: apps.length, notes: 1 } })
                 }
                 check(previewed, 'Restore without preview')
                 settings = { ...settings, siteTitle: 'Restored', weather: { city: 'London' } }
@@ -113,8 +127,10 @@ async function exerciseDashboard() {
         }
     }
     await wait(() => text('Test link') && text('First note'), 'Background failure hid the dashboard')
-    await wait(() => statusCalls > 0 && text('Paris'), 'Legacy widget did not render')
-    check(statusCalls === 1 && weatherCity === 'Paris', 'Duplicate first probe or incorrect legacy city')
+    await wait(() => statusCalls > 0 && text('Paris') && text('Beijing'), 'Legacy or default weather did not render')
+    check(statusCalls === 1 && cities.size === 2, 'Duplicate first probe or incorrect weather city')
+    check(calendarQuery?.get('countries') === 'CN' && calendarQuery.get('timezone') === Intl.DateTimeFormat().resolvedOptions().timeZone,
+        'Legacy holiday query or browser timezone missing')
     show(false)
     const pausedAt = metricsCalls
     await sleep(1100)
@@ -144,11 +160,13 @@ async function exerciseDashboard() {
     await wait(() => find('[role=dialog] select'), 'Metrics editor did not open')
     find('[aria-label=close]').click()
     await wait(() => !find('[role=dialog]'), 'Metrics editor did not close')
-    check(savedInterval === 0, 'Opening the editor wrote unnecessary defaults')
+    check(rejectFirstEdit, 'Opening the editor wrote unnecessary defaults')
     find('[aria-label=edit]').click()
     await wait(() => find('[role=dialog] select'), 'Metrics editor did not reopen')
     change(find('[role=dialog] select'), '10')
     await sleep(50)
+    find('[aria-label=close]').click()
+    await wait(() => text('Test write failure') && find('[role=dialog]'), 'Failed save closed the editor')
     find('[aria-label=close]').click()
     await wait(() => savedInterval === 10 && !find('[role=dialog]'), 'Fast close lost the metrics interval')
     find('[aria-label=settings]').click()
@@ -176,7 +194,7 @@ async function exerciseDashboard() {
     const picker = find('input[type=file]')
     picker.files = transfer.files
     picker.dispatchEvent(new Event('change', { bubbles: true }))
-    await wait(() => previewed && shownAlert && text('Restored note'), 'Restore did not invalidate notes')
+    await wait(() => previewed && shownAlert && text('Restored note') && text('London') && text('Paris'), 'Restore missed notes or default city')
     button('General').click()
     await wait(() => find('fieldset input')?.value === 'Restored', 'Old draft survived import')
     find('fieldset input[type=checkbox]').click()
