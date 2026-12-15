@@ -81,18 +81,18 @@ func TestHolidayAnnualProvidersAcceptAdjacentYearDates(t *testing.T) {
 					return feedFixtureResponse(`{"year":2027,"days":[
 						{"date":"2026-12-31","name":"跨年测试节","isOffDay":true},
 						{"date":"2027-01-01","name":"跨年测试节","isOffDay":true},
-						{"date":"2028-01-01","name":"下一年测试节","isOffDay":true}
+						{"date":"2028-01-03","name":"下一年测试节","isOffDay":true}
 					]}`, http.StatusOK)
 				}
 				return feedFixtureResponse(`[
-					{"date":"2026-12-31","name":"Observed fixture","localName":"Observed fixture"},
-					{"date":"2027-01-01","name":"Observed fixture","localName":"Observed fixture"},
-					{"date":"2028-01-01","name":"Next-year fixture","localName":"Next-year fixture"}
+					{"date":"2026-12-31","name":"Observed fixture","countryCode":"US","nationalHoliday":true,"holidayTypes":["Public"]},
+					{"date":"2027-01-01","name":"Observed fixture","countryCode":"US","nationalHoliday":true,"holidayTypes":["Public"]},
+					{"date":"2028-01-03","name":"Next-year fixture","countryCode":"US","nationalHoliday":true,"holidayTypes":["Public"]}
 				]`, http.StatusOK)
 			})
 			data, _, err := holidayYearCache.Load(context.Background(), holidayYearKey(country, 2027),
 				func(ctx context.Context) (holidayYearData, error) { return fetchHolidayYear(ctx, country, 2027) })
-			if err != nil || len(data.Items) != 3 || data.Items[0].Date != "2026-12-31" || data.Items[2].Date != "2028-01-01" {
+			if err != nil || len(data.Items) != 3 || data.Items[0].Date != "2026-12-31" || data.Items[2].Date != "2028-01-03" {
 				t.Fatalf("valid adjacent-year calendar was rejected: %+v, %v", data, err)
 			}
 			out, err := UpcomingPublicHolidays(context.Background(), []string{country}, time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC), 10)

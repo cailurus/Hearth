@@ -48,6 +48,8 @@
     "iconFoundCount": "Found {{count}} icons",
     "iconPopular": "Popular icons",
     "iconNotFound": "No icons found",
+    "statusError": "Server error",
+    "statusUnknown": "Unknown",
     "statusUp": "Online",
     "statusSlow": "Slow",
     "statusDown": "Offline",

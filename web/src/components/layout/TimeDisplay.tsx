@@ -37,14 +37,13 @@ function formatSolarTerm(term: { name: string; daysFromNow: number }, lang: 'zh'
 export function TimeDisplay({ now, timezone, showSeconds, mode, lang = 'zh', showSolarTerm = false }: TimeDisplayProps) {
     const safeTz = normalizeIanaTimeZone(timezone, 'Asia/Shanghai')
     const d = new Date(now)
-    const dateStr = ymdKey(d, safeTz)
+    const dateStr = String(ymdKey(d, safeTz))
     const weekday = getWeekday(d, safeTz, lang)
 
     const solarTerm = useMemo(() => {
         if (!showSolarTerm) return null
-        return getNearestSolarTerm(d, lang)
-        // Re-compute only when date changes (not every second)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        const [year, month, day] = dateStr.split('-').map(Number)
+        return getNearestSolarTerm(new Date(year, month - 1, day), lang)
     }, [showSolarTerm, dateStr, lang])
 
     const solarTermStr = solarTerm ? formatSolarTerm(solarTerm, lang) : null

@@ -35,7 +35,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags 
 RUN mkdir -p /out/data/icons /out/data/cache \
 	&& chmod -R 0777 /out/data
 
-# CA certificates (needed for HTTPS background providers like Bing/Unsplash/Picsum).
+# CA certificates (needed for HTTPS background providers like Bing/Picsum).
 FROM alpine:3.20 AS certs
 RUN apk add --no-cache ca-certificates
 

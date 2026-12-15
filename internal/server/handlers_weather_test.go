@@ -18,7 +18,10 @@ import (
 	"github.com/morezhou/hearth/internal/widgets"
 )
 
-const handlerWeatherFixture = `{"current":{"temperature_2m":18.5,"weather_code":2,"wind_speed_10m":7.2},"daily":{"time":["2026-09-08"],"weather_code":[3],"temperature_2m_max":[20],"temperature_2m_min":[12]}}`
+func handlerWeatherFixture() string {
+	now := time.Now().UTC()
+	return fmt.Sprintf(`{"current":{"time":"%s","temperature_2m":18.5,"weather_code":2,"wind_speed_10m":7.2},"daily":{"time":["%s"],"weather_code":[3],"temperature_2m_max":[20],"temperature_2m_min":[12]}}`, now.Format("2006-01-02T15:04"), now.Format(time.DateOnly))
+}
 
 var handlerWeatherSequence atomic.Int64
 
@@ -67,7 +70,7 @@ func TestWeatherHandlerStoredCoordinatesBypassGeocoding(t *testing.T) {
 			req.URL.Query().Get("longitude") != "121.4737" || req.URL.Query().Get("current") != "temperature_2m,weather_code,wind_speed_10m" {
 			t.Errorf("stored coordinates not used directly: %s", req.URL)
 		}
-		return handlerWeatherResponse(handlerWeatherFixture)
+		return handlerWeatherResponse(handlerWeatherFixture())
 	})
 	for _, query := range []string{"refresh=1", "city=Selected+Shanghai&refresh=1"} {
 		w := httptest.NewRecorder()
@@ -109,7 +112,7 @@ func TestWeatherHandlerCityOnlySkipsTimezone(t *testing.T) {
 			if req.URL.Query().Get("current") != "temperature_2m,weather_code,wind_speed_10m" {
 				t.Errorf("unexpected timezone enrichment: %s", req.URL)
 			}
-			return handlerWeatherResponse(handlerWeatherFixture)
+			return handlerWeatherResponse(handlerWeatherFixture())
 		default:
 			return nil, errors.New("unexpected provider")
 		}
@@ -139,7 +142,7 @@ func TestWeatherHandlerOtherCityDoesNotReuseSelectedCoordinates(t *testing.T) {
 		if req.URL.Query().Get("latitude") != "7.5" || req.URL.Query().Get("longitude") != "8.5" {
 			t.Errorf("used obsolete stored coordinates: %s", req.URL)
 		}
-		return handlerWeatherResponse(handlerWeatherFixture)
+		return handlerWeatherResponse(handlerWeatherFixture())
 	})
 	w := httptest.NewRecorder()
 	s.handleGetWeather(w, httptest.NewRequest(http.MethodGet, "/api/widgets/weather?city=Other+Handler+City&refresh=1", nil))
@@ -190,7 +193,7 @@ func TestWeatherHandlerRefreshFailureReturnsWarningAndOldData(t *testing.T) {
 	var calls atomic.Int32
 	mockHandlerWeatherHTTP(t, func(req *http.Request) (*http.Response, error) {
 		if calls.Add(1) == 1 {
-			return handlerWeatherResponse(handlerWeatherFixture)
+			return handlerWeatherResponse(handlerWeatherFixture())
 		}
 		return nil, errors.New("forecast unavailable")
 	})

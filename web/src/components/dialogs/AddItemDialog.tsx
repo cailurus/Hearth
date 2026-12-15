@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Modal } from '../ui'
 import { apiPost } from '../../api'
 import type { WidgetKind, IconResolve, WeatherSettings } from '../../types'
+import { DEFAULT_CLOCKS } from '../../utils/helpers'
 import { WIDGET_LABEL_KEYS } from '../../utils/constants'
 import { Loader2, Image as ImageIcon } from 'lucide-react'
 import { IconPicker, LucideIconDisplay } from '../ui/IconPicker'
@@ -29,13 +30,12 @@ interface AddItemData {
 
 const DEFAULT_WIDGET_CONFIG: Record<WidgetKind, object | null> = {
     weather: { followDefault: true },
-    timezones: null,
-    metrics: { showCpu: true, showMem: true, showDisk: true, showNet: true, refreshSec: 1 },
-    markets: { symbols: ['BTC', 'ETH', 'AAPL', 'MSFT'] },
+    timezones: { clocks: DEFAULT_CLOCKS },
+    metrics: { showCpu: true, showMem: true, showDisk: true, showNet: true, refreshSec: 5 },
     holidays: { countries: ['CN', 'US'] },
-    docker: { refreshSec: 5 },
+    docker: { refreshSec: 10 },
     notes: null,
-    rss: { feeds: ['https://hnrss.org/frontpage', 'https://github.blog/feed/'] },
+    rss: { feeds: ['https://hnrss.org/frontpage'] },
     currency: { pairs: ['USD-CNY', 'EUR-JPY', 'GBP-USD', 'EUR-USD'] },
 }
 const WIDGET_TYPES = Object.keys(DEFAULT_WIDGET_CONFIG) as WidgetKind[]
@@ -159,9 +159,13 @@ export function AddItemDialog({
             setLoading(true)
             try {
                 const widgetName = WIDGET_LABEL_KEYS[kind] ? t(WIDGET_LABEL_KEYS[kind] as never) : kind
-                const config = kind === 'weather' && weather.city.trim()
-                    ? { ...weather, city: weather.city.trim(), followDefault: false }
-                    : DEFAULT_WIDGET_CONFIG[kind]
+                let config = DEFAULT_WIDGET_CONFIG[kind]
+                if (kind === 'weather' && weather.city.trim()) {
+                    config = { ...weather, city: weather.city.trim(), followDefault: false }
+                }
+                if (kind === 'rss' && i18n.language !== 'en') {
+                    config = { feeds: ['https://sspai.com/feed', 'https://hnrss.org/frontpage'] }
+                }
                 await onSubmit({
                     groupId,
                     name: String(widgetName),
@@ -177,7 +181,7 @@ export function AddItemDialog({
                 setLoading(false)
             }
         },
-        [groupId, onSubmit, onClose, t, weather]
+        [groupId, onSubmit, onClose, t, weather, i18n.language]
     )
 
     const handleAddAppLink = useCallback(

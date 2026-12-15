@@ -9,8 +9,19 @@ export function useNow(tickMs: number = 1000): number {
     const [now, setNow] = useState(() => Date.now())
 
     useEffect(() => {
-        const id = window.setInterval(() => setNow(Date.now()), tickMs)
-        return () => window.clearInterval(id)
+        let id: number | undefined
+        const resume = () => {
+            window.clearInterval(id)
+            if (document.hidden) return
+            setNow(Date.now())
+            id = window.setInterval(() => setNow(Date.now()), tickMs)
+        }
+        resume()
+        document.addEventListener('visibilitychange', resume)
+        return () => {
+            window.clearInterval(id)
+            document.removeEventListener('visibilitychange', resume)
+        }
     }, [tickMs])
 
     return now

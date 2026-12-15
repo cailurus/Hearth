@@ -46,13 +46,6 @@ export interface WeatherConfig {
 }
 
 /**
- * Markets 配置
- */
-export interface MarketsConfig {
-    symbols: string[]
-}
-
-/**
  * Holidays 配置
  */
 export interface HolidaysConfig {

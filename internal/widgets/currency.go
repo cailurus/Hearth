@@ -36,21 +36,41 @@ type CurrencyResponse struct {
 }
 
 var currencyTTLCache = newCurrencyCache()
+var frankfurtZone, frankfurtZoneErr = time.LoadLocation("Europe/Berlin")
 
 const (
 	financialLoadTimeout = 12 * time.Second
 	financialPartialWait = 20 * time.Millisecond
 )
 
+// ECB reference rates normally arrive around 16:00 Frankfurt time. Allow
+// for publication lag and closed days without polling all night or weekend.
+func currencyExpiry(entry cache.Entry[CurrencyPair]) time.Time {
+	if frankfurtZoneErr != nil {
+		return entry.FetchedAt.Add(30 * time.Minute)
+	}
+	fetched := entry.FetchedAt.In(frankfurtZone)
+	due := time.Date(fetched.Year(), fetched.Month(), fetched.Day(), 16, 0, 0, 0, frankfurtZone)
+	if !fetched.Before(due) {
+		if fetched.Weekday() != time.Saturday && fetched.Weekday() != time.Sunday && fetched.Hour() < 20 && entry.Value.Date < fetched.Format(time.DateOnly) {
+			return fetched.Add(30 * time.Minute)
+		}
+		due = due.AddDate(0, 0, 1)
+	}
+	for due.Weekday() == time.Saturday || due.Weekday() == time.Sunday {
+		due = due.AddDate(0, 0, 1)
+	}
+	return due
+}
+
 func newCurrencyCache() *cache.Cache[CurrencyPair] {
-	c := cache.New[CurrencyPair](30 * time.Minute)
+	c := cache.NewWithExpiry(currencyExpiry)
 	c.SetMaxStale(7 * 24 * time.Hour)
 	c.SetLoadTimeout(financialLoadTimeout)
 	return c
 }
 
 // ConfigureFinancialPersistence persists only Frankfurter reference rates.
-// Yahoo and CoinGecko data remain exclusively in bounded in-memory caches.
 func ConfigureFinancialPersistence(root string) error {
 	if strings.TrimSpace(root) == "" {
 		return errors.New("financial cache directory is required")
@@ -58,28 +78,23 @@ func ConfigureFinancialPersistence(root string) error {
 	return currencyTTLCache.SetPersistence(filepath.Join(root, "frankfurter-v1"))
 }
 
-// Financial providers share a small concurrency budget, including background refreshes.
+// Bound concurrent Frankfurter requests, including background refreshes.
 var financialRequestSlots = make(chan struct{}, 4)
 
-func financialRequest(ctx context.Context, req *http.Request, before ...func() error) ([]byte, http.Header, int, error) {
+func financialRequest(ctx context.Context, req *http.Request) ([]byte, int, error) {
 	select {
 	case financialRequestSlots <- struct{}{}:
 		defer func() { <-financialRequestSlots }()
 	case <-ctx.Done():
-		return nil, nil, 0, ctx.Err()
-	}
-	for _, check := range before {
-		if err := check(); err != nil {
-			return nil, nil, 0, err
-		}
+		return nil, 0, ctx.Err()
 	}
 	resp, err := DefaultClient.Do(req)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, 0, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
-	return body, resp.Header, resp.StatusCode, err
+	return body, resp.StatusCode, err
 }
 
 func validFinancialValue(v float64) bool {
@@ -314,7 +329,7 @@ func frankfurterGet(ctx context.Context, endpoint string, dst any) error {
 		return err
 	}
 	req.Header.Set("User-Agent", "Hearth/1.0")
-	body, _, status, err := financialRequest(ctx, req)
+	body, status, err := financialRequest(ctx, req)
 	if err != nil {
 		return err
 	}

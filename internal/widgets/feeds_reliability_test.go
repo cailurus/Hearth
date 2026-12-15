@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,7 +69,7 @@ func resetRSSFixtureCache(t *testing.T, ttl time.Duration) {
 
 func rssFixture(title string) string {
 	return `<rss version="2.0"><channel><title>Fixture source</title><item><title>` + title +
-		`</title><link>https://item.example/test</link><pubDate>2026-09-01</pubDate></item></channel></rss>`
+		`</title><link>https://item.example/` + url.PathEscape(title) + `</link><pubDate>2026-09-01</pubDate></item></channel></rss>`
 }
 
 func TestRSSPerSourceCacheLimitsAndForce(t *testing.T) {

@@ -36,7 +36,7 @@ export function WidgetStatusFooter({ data, error, loading, refreshing, refresh, 
     if (!updated && !sources.length && !labels.length && !refresh) return null
 
     return (
-        <div className={`mt-1.5 flex min-w-0 shrink-0 items-center gap-2 text-[9px] leading-tight text-white/50 sm:text-[10px] ${className}`}>
+        <div className={`mt-1.5 flex min-w-0 shrink-0 items-center gap-2 text-[11px] leading-tight text-white/75 ${className}`}>
             <div className="min-w-0 flex-1">
                 {updated || sources.length ? (
                     <div className="flex min-w-0 items-center gap-1 overflow-hidden">

@@ -45,12 +45,14 @@ export function formatTime(timestamp: number, timezone: string, showSeconds: boo
  */
 export function ymdKey(date: Date, timezone: string): string {
     try {
-        return new Date(date).toLocaleDateString('en-CA', {
+        const parts = new Intl.DateTimeFormat('en-CA', {
             timeZone: timezone,
             year: 'numeric',
             month: '2-digit',
             day: '2-digit',
-        })
+        }).formatToParts(date)
+        const part = (type: string) => parts.find(p => p.type === type)?.value
+        return `${part('year')}-${part('month')}-${part('day')}`
     } catch {
         return ''
     }

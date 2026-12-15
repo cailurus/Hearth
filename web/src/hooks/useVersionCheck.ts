@@ -42,13 +42,7 @@ export function useVersionCheck() {
                 // Don't check for updates if running dev build
                 if (current === 'dev') return
 
-                // Fetch latest release from GitHub
-                const resp = await fetch(
-                    'https://api.github.com/repos/cailurus/Hearth/releases/latest',
-                    { headers: { Accept: 'application/vnd.github.v3+json' } },
-                )
-                if (cancelled || !resp.ok) return
-                const release: GitHubRelease = await resp.json()
+                const release = await apiGet<GitHubRelease>('/api/version/latest')
                 if (cancelled) return
 
                 const latest = release.tag_name
@@ -59,8 +53,21 @@ export function useVersionCheck() {
             }
         }
 
-        check()
-        return () => { cancelled = true }
+        const day = 24 * 60 * 60 * 1000
+        let nextCheck = 0
+        const checkIfDue = () => {
+            if (document.hidden || Date.now() < nextCheck) return
+            nextCheck = Date.now() + day
+            void check()
+        }
+        checkIfDue()
+        const timer = window.setInterval(checkIfDue, day)
+        document.addEventListener('visibilitychange', checkIfDue)
+        return () => {
+            cancelled = true
+            window.clearInterval(timer)
+            document.removeEventListener('visibilitychange', checkIfDue)
+        }
     }, [])
 
     return { currentVersion, latestVersion, hasUpdate }

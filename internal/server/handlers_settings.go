@@ -15,23 +15,22 @@ import (
 )
 
 const (
-	kvSiteTitle               = "settings.siteTitle"
-	kvLanguage                = "settings.language"            // "zh"|"en"
-	kvBackgroundProvider      = "settings.background.provider" // bing|picsum (unsplash kept for backward compatibility)
-	kvBackgroundUnsplashQuery = "settings.background.unsplash.query"
-	kvBackgroundBlur          = "settings.background.blur"
-	kvTimeShowSolarTerm       = "settings.time.showSolarTerm"
-	kvBackgroundInterval      = "settings.background.interval" // duration string, 0 means never auto refresh
-	kvTimezones               = "settings.timezones"           // JSON array
-	kvWeatherCity             = "settings.weather.city"
-	kvWeatherLat              = "settings.weather.lat"
-	kvWeatherLon              = "settings.weather.lon"
-	kvTimeEnabled             = "settings.time.enabled"     // "true"|"false"
-	kvTimeTimezone            = "settings.time.timezone"    // IANA timezone
-	kvTimeShowSeconds         = "settings.time.showSeconds" // "true"|"false"
-	kvTimeMode                = "settings.time.mode"        // digital|clock
-	kvTitleSortOrder          = "settings.title.sortOrder"  // int, position of title block among groups
-	kvGreetingEnabled         = "settings.greeting.enabled" // "true"|"false"
+	kvSiteTitle          = "settings.siteTitle"
+	kvLanguage           = "settings.language" // "zh"|"en"
+	kvBackgroundProvider = "settings.background.provider"
+	kvBackgroundBlur     = "settings.background.blur"
+	kvTimeShowSolarTerm  = "settings.time.showSolarTerm"
+	kvBackgroundInterval = "settings.background.interval" // duration string, 0 means never auto refresh
+	kvTimezones          = "settings.timezones"           // JSON array
+	kvWeatherCity        = "settings.weather.city"
+	kvWeatherLat         = "settings.weather.lat"
+	kvWeatherLon         = "settings.weather.lon"
+	kvTimeEnabled        = "settings.time.enabled"     // "true"|"false"
+	kvTimeTimezone       = "settings.time.timezone"    // IANA timezone
+	kvTimeShowSeconds    = "settings.time.showSeconds" // "true"|"false"
+	kvTimeMode           = "settings.time.mode"        // digital|clock
+	kvTitleSortOrder     = "settings.title.sortOrder"  // int, position of title block among groups
+	kvGreetingEnabled    = "settings.greeting.enabled" // "true"|"false"
 )
 
 const defaultWeatherCity = "Shanghai, Shanghai, China"
@@ -41,10 +40,9 @@ type Settings struct {
 	Language  string `json:"language"`
 
 	Background struct {
-		Provider      string `json:"provider"`
-		UnsplashQuery string `json:"unsplashQuery"`
-		Interval      string `json:"interval"`
-		Blur          *int   `json:"blur,omitempty"`
+		Provider string `json:"provider"`
+		Interval string `json:"interval"`
+		Blur     *int   `json:"blur,omitempty"`
 	} `json:"background"`
 
 	Timezones []string `json:"timezones"`
@@ -94,11 +92,7 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	if st.Language != "zh" && st.Language != "en" {
 		st.Language = "zh"
 	}
-	st.Background.Provider = s.getStringSetting(kvBackgroundProvider, "default")
-	if st.Background.Provider == "bing" {
-		st.Background.Provider = "bing_daily"
-	}
-	st.Background.UnsplashQuery = s.getStringSetting(kvBackgroundUnsplashQuery, "")
+	st.Background.Provider = normalizeBackgroundProvider(s.getStringSetting(kvBackgroundProvider, "default"))
 	st.Background.Interval = s.getStringSetting(kvBackgroundInterval, "0")
 	if blur := s.getIntSetting(kvBackgroundBlur, -1); blur >= 0 && blur <= 100 {
 		st.Background.Blur = &blur
@@ -148,12 +142,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	if req.Language != "zh" && req.Language != "en" {
 		req.Language = "zh"
 	}
-	if req.Background.Provider == "" {
-		req.Background.Provider = "default"
-	}
-	if req.Background.Provider == "bing" {
-		req.Background.Provider = "bing_daily"
-	}
+	req.Background.Provider = normalizeBackgroundProvider(req.Background.Provider)
 	req.Weather.City = strings.TrimSpace(req.Weather.City)
 	if req.Weather.City == "" {
 		req.Weather.City = defaultWeatherCity
@@ -190,13 +179,12 @@ func (s *Server) saveSettings(req Settings) error {
 		return err
 	}
 	values := map[string]string{
-		kvSiteTitle:               req.SiteTitle,
-		kvLanguage:                req.Language,
-		kvBackgroundProvider:      req.Background.Provider,
-		kvBackgroundInterval:      req.Background.Interval,
-		kvBackgroundUnsplashQuery: req.Background.UnsplashQuery,
-		kvTimezones:               string(zones),
-		kvTitleSortOrder:          strconv.Itoa(req.TitleSortOrder),
+		kvSiteTitle:          req.SiteTitle,
+		kvLanguage:           req.Language,
+		kvBackgroundProvider: req.Background.Provider,
+		kvBackgroundInterval: req.Background.Interval,
+		kvTimezones:          string(zones),
+		kvTitleSortOrder:     strconv.Itoa(req.TitleSortOrder),
 	}
 	if req.Background.Blur != nil {
 		values[kvBackgroundBlur] = strconv.Itoa(*req.Background.Blur)

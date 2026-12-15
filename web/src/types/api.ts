@@ -33,6 +33,7 @@ export interface IconResolve {
  */
 export interface GeocodeResult {
     displayName: string
+    timezone?: string
     lat?: number
     lon?: number
 }
@@ -47,19 +48,6 @@ export interface GeocodeResponse {
 export interface TimezoneResolve {
     timezone: string
     city?: string
-}
-
-/**
- * 市场符号搜索结果
- */
-export interface MarketSymbolResult {
-    symbol: string
-    name: string
-    kind: string
-}
-
-export interface MarketSymbolSearchResponse {
-    results: MarketSymbolResult[]
 }
 
 // ============ 请求参数类型 ============

@@ -54,7 +54,7 @@ func ParseWeatherCoordinates(lat, lon string) (float64, float64, error) {
 }
 
 func weatherCacheKey(lat, lon string) string {
-	return strings.TrimSpace(lat) + "," + strings.TrimSpace(lon)
+	return "observed:" + strings.TrimSpace(lat) + "," + strings.TrimSpace(lon)
 }
 
 type Weather struct {
@@ -63,6 +63,7 @@ type Weather struct {
 	Temperature float64         `json:"temperatureC"`
 	WeatherCode int             `json:"weatherCode"`
 	WindSpeed   float64         `json:"windSpeedKph"`
+	ObservedAt  int64           `json:"observedAt"`
 	FetchedAt   int64           `json:"fetchedAt"`
 	Daily       []DailyForecast `json:"daily"`
 	Source      string          `json:"source"`
@@ -160,7 +161,9 @@ func fetchWeatherFromAPI(ctx context.Context, lat, lon, city string) (Weather, e
 	}
 
 	var payload struct {
-		Current *struct {
+		OffsetSeconds int `json:"utc_offset_seconds"`
+		Current       *struct {
+			Time        string   `json:"time"`
 			Temperature *float64 `json:"temperature_2m"`
 			WeatherCode *int     `json:"weather_code"`
 			WindSpeed   *float64 `json:"wind_speed_10m"`
@@ -179,6 +182,13 @@ func fetchWeatherFromAPI(ctx context.Context, lat, lon, city string) (Weather, e
 		payload.Current.WeatherCode == nil || payload.Current.WindSpeed == nil {
 		return Weather{}, errors.New("open-meteo forecast: missing current weather")
 	}
+	// Open-Meteo returns local ISO times without a zone suffix for timezone=auto.
+	now := time.Now()
+	zone := time.FixedZone("forecast", payload.OffsetSeconds)
+	observed, err := time.ParseInLocation("2006-01-02T15:04", payload.Current.Time, zone)
+	if err != nil || payload.OffsetSeconds < -12*3600 || payload.OffsetSeconds > 14*3600 || now.Sub(observed) > 2*time.Hour || observed.After(now.Add(20*time.Minute)) {
+		return Weather{}, errors.New("open-meteo forecast: invalid or outdated current time")
+	}
 	n := len(payload.Daily.Time)
 	if n == 0 || len(payload.Daily.Code) != n || len(payload.Daily.MaxC) != n || len(payload.Daily.MinC) != n {
 		return Weather{}, errors.New("open-meteo forecast: incomplete daily forecast")
@@ -188,7 +198,7 @@ func fetchWeatherFromAPI(ctx context.Context, lat, lon, city string) (Weather, e
 		if payload.Daily.Code[i] == nil || payload.Daily.MaxC[i] == nil || payload.Daily.MinC[i] == nil {
 			return Weather{}, errors.New("open-meteo forecast: missing daily values")
 		}
-		if _, err := time.Parse("2006-01-02", payload.Daily.Time[i]); err != nil {
+		if payload.Daily.Time[i] != observed.AddDate(0, 0, i).Format(time.DateOnly) || *payload.Daily.MinC[i] > *payload.Daily.MaxC[i] {
 			return Weather{}, errors.New("open-meteo forecast: invalid forecast date")
 		}
 		daily = append(daily, DailyForecast{
@@ -204,7 +214,8 @@ func fetchWeatherFromAPI(ctx context.Context, lat, lon, city string) (Weather, e
 		Temperature: *payload.Current.Temperature,
 		WeatherCode: *payload.Current.WeatherCode,
 		WindSpeed:   *payload.Current.WindSpeed,
-		FetchedAt:   time.Now().Unix(),
+		ObservedAt:  observed.Unix(),
+		FetchedAt:   now.Unix(),
 		Daily:       daily,
 		Source:      "Open-Meteo",
 		SourceURL:   "https://open-meteo.com/",

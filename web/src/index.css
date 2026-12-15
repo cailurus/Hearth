@@ -8,6 +8,10 @@ body,
   height: 100%;
 }
 
+html {
+  background-color: #101924;
+}
+
 /* Native popups can otherwise inherit white text on a light OS menu. */
 .dark-select {
   color-scheme: dark;

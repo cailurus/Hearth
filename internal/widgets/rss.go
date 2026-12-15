@@ -36,7 +36,7 @@ type FeedSourceError struct {
 }
 
 const (
-	feedLoadTimeout = 8 * time.Second
+	feedLoadTimeout = 22 * time.Second
 	feedColdWait    = 3 * time.Second
 	feedPartialWait = 20 * time.Millisecond
 )
@@ -216,12 +216,11 @@ func FetchRSSFeeds(ctx context.Context, feedURLs []string, limit int, noCache ..
 	}
 	results := loadFeedSources(ctx, rssTTLCache, loads, len(noCache) > 0 && noCache[0])
 	out := RSSResponse{Items: make([]RSSItem, 0)}
-	anyOK := false
+	var sources [][]RSSItem
 	for i, r := range results {
 		mergeFeedStatus(&out.DataStatus, &out.FetchedAt, r.state)
 		if !r.state.FetchedAt.IsZero() {
-			anyOK = true
-			out.Items = append(out.Items, r.value...)
+			sources = append(sources, r.value)
 		}
 		err := r.err
 		if r.state.Err != nil {
@@ -234,23 +233,63 @@ func FetchRSSFeeds(ctx context.Context, feedURLs []string, limit int, noCache ..
 	if len(out.SourceErrors) > 0 {
 		out.Warning = "some RSS feeds could not be loaded"
 	}
-	if !anyOK {
+	if len(sources) == 0 {
 		return out, errors.New("no usable RSS feeds")
 	}
 
-	sort.SliceStable(out.Items, func(i, j int) bool {
-		return out.Items[i].PublishedAt > out.Items[j].PublishedAt
-	})
-	if len(out.Items) > limit {
-		out.Items = out.Items[:limit]
-	}
+	out.Items = mergeRSSItems(sources, limit)
 	return out, nil
 }
 
-func fetchSingleFeed(ctx context.Context, feedURL string) ([]RSSItem, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
+// Reserve the newest distinct story from each subscription before filling
+// the remaining slots by time. A source can share a hostname with another.
+func mergeRSSItems(sources [][]RSSItem, limit int) []RSSItem {
+	type story struct {
+		item RSSItem
+		feed int
+	}
+	var stories []story
+	for feed, items := range sources {
+		for _, item := range items {
+			stories = append(stories, story{item, feed})
+		}
+	}
+	sort.SliceStable(stories, func(i, j int) bool { return stories[i].item.PublishedAt > stories[j].item.PublishedAt })
+	seen := map[string]bool{}
+	represented := make([]bool, len(sources))
+	selected := make([]RSSItem, 0, min(limit, len(stories)))
+	var extra []RSSItem
+	for _, s := range stories {
+		link := strings.TrimSpace(s.item.Link)
+		if u, err := url.Parse(link); err == nil && u.Host != "" {
+			u.Host = strings.ToLower(u.Host)
+			if !strings.HasPrefix(u.Fragment, "/") {
+				u.Fragment = ""
+			}
+			link = u.String()
+		}
+		if link != "" && seen[link] {
+			continue
+		}
+		seen[link] = true
+		if represented[s.feed] {
+			if len(extra) < limit {
+				extra = append(extra, s.item)
+			}
+			continue
+		}
+		represented[s.feed] = true
+		selected = append(selected, s.item)
+		if len(selected) == limit {
+			return selected
+		}
+	}
+	selected = append(selected, extra[:min(limit-len(selected), len(extra))]...)
+	sort.SliceStable(selected, func(i, j int) bool { return selected[i].PublishedAt > selected[j].PublishedAt })
+	return selected
+}
 
+func fetchSingleFeed(ctx context.Context, feedURL string) ([]RSSItem, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feedURL, nil)
 	if err != nil || (req.URL.Scheme != "https" && req.URL.Scheme != "http") || req.URL.Hostname() == "" {
 		return nil, errors.New("rss: invalid feed URL")
@@ -258,7 +297,7 @@ func fetchSingleFeed(ctx context.Context, feedURL string) ([]RSSItem, error) {
 	req.Header.Set("User-Agent", "Hearth/1.0")
 	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
 
-	resp, err := DefaultClient.Do(req)
+	resp, err := fetchFeed(req)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			return nil, errors.New("rss: request timed out or canceled")

@@ -14,7 +14,7 @@ const retiredWidgetURL = "widget:deals"
 func retiredWidgetURLs() []string {
 	var urls []string
 	for _, suffix := range []string{"", "?", "#", "?region=us", "#legacy", "?region=cn#legacy", "#legacy?region=jp"} {
-		urls = append(urls, retiredWidgetURL+suffix)
+		urls = append(urls, retiredWidgetURL+suffix, "widget:markets"+suffix)
 	}
 	return urls
 }
@@ -38,7 +38,7 @@ func retainedWidgetFixture(t *testing.T, s *Store) Export {
 		"https://example.com/" + retiredWidgetURL,
 		"https://example.com/?next=" + retiredWidgetURL,
 		"widget:weather?city=Shanghai#forecast", "widget:metrics", "widget:timezones",
-		"widget:markets", "widget:holidays", "widget:docker", "widget:notes",
+		"widget:markets-custom", "https://example.com/widget:markets", "widget:holidays", "widget:docker", "widget:notes",
 		"widget:rss", "widget:currency", "widget:custom",
 		retiredWidgetURL + "-custom", retiredWidgetURL + "/custom",
 		retiredWidgetURL + " ", strings.ToUpper(retiredWidgetURL), " " + retiredWidgetURL,

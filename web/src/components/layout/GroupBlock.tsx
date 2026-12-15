@@ -8,6 +8,7 @@ import { Cog, Cpu, Download, HardDrive, MemoryStick, Trash2, Upload } from 'luci
 import type { AppItem } from '../../types'
 import { AppIcon } from '../cards/AppIcon'
 import { DockerBadge } from '../cards/DockerBadge'
+import type { AppStatusItem } from '../../hooks/useAppStatus'
 import { StatusDot } from '../ui/StatusDot'
 import { Spinner } from '../ui/Spinner'
 import { WidgetBoundary } from '../ui'
@@ -33,7 +34,7 @@ interface GroupBlockProps {
     onRenameGroup?: (groupId: string, name: string) => void
     onReorder: (groupId: string | null, ids: string[]) => Promise<void>
     localTimezone: string
-    statusMap?: Record<string, { status: string }>
+    statusMap?: Record<string, AppStatusItem>
     lang?: 'zh' | 'en'
 }
 
@@ -154,7 +155,7 @@ function GroupBlockImpl({
             <div
                 className={
                     isSystemWidgetsOnly
-                        ? 'grid grid-cols-2 gap-3 sm:grid-cols-3'
+                        ? 'grid grid-cols-2 gap-3 lg:grid-cols-3'
                         : 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4'
                 }
             >
@@ -175,11 +176,11 @@ function GroupBlockImpl({
                                             ? 'col-span-2 sm:col-span-1'
                                             : ''
 
-                            // Fixed height for all widgets to prevent layout shift during loading
+                            // Let dated rows grow to fit wrapped names and makeup days.
                             const isRssTall = widget === 'rss' && cfg?.size === 'tall'
-                            const widgetHeightClass = isRssTall
-                                ? 'h-[392px] sm:h-[432px] row-span-2'
-                                : 'h-[190px] sm:h-[210px]'
+                            const fitRows = widget === 'holidays' || widget === 'currency' || widget === 'weather'
+                            const widgetHeightClass = isRssTall ? 'h-[492px] row-span-2' : 'min-h-[240px]'
+                            const bodyClass = fitRows ? 'flex-auto' : 'min-h-0 flex-1 [contain:size] overflow-x-hidden overflow-y-auto scrollbar-thin'
 
                             const widgetPadClass = 'p-4'
 
@@ -190,7 +191,7 @@ function GroupBlockImpl({
                             return (
                                 <div
                                     key={a.id}
-                                    className={`group/card relative flex flex-col overflow-hidden rounded-2xl bg-black/30 backdrop-blur-md ${widgetPadClass} transition-all duration-200 ease-out ${widgetCardClass} ${widgetHeightClass} ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-30 border-2 border-dashed border-white/20 bg-black/20' : isDropTarget ? 'ring-2 ring-white/30 scale-[1.02]' : 'hover:bg-black/35 hover:shadow-lg hover:shadow-black/10'}`}
+                                    className={`group/card relative flex flex-col overflow-hidden rounded-2xl bg-black/45 backdrop-blur-md ${widgetPadClass} transition-all duration-200 ease-out ${widgetCardClass} ${widgetHeightClass} ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-30 border-2 border-dashed border-white/20 bg-black/20' : isDropTarget ? 'ring-2 ring-white/30 scale-[1.02]' : 'hover:bg-black/50 hover:shadow-lg hover:shadow-black/10'}`}
                                     draggable={isAdmin}
                                     onDragStart={(e) => {
                                         if (!isAdmin) return
@@ -278,7 +279,7 @@ function GroupBlockImpl({
                                     <div className="mb-3 truncate whitespace-nowrap text-sm font-semibold leading-tight text-white/90">
                                         {WIDGET_LABEL_KEYS[widget] ? t(WIDGET_LABEL_KEYS[widget] as never) : widget}
                                     </div>
-                                    <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin">
+                                    <div className={`min-w-0 ${bodyClass}`}>
                                         <WidgetBoundary
                                             key={widget}
                                             fallbackLabel={t('common:widgetError')}
@@ -295,7 +296,7 @@ function GroupBlockImpl({
                                                             <span className="flex items-center gap-1.5 sm:gap-2 shrink-0"><Cpu className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white/70" />CPU</span>
                                                             <span className="text-right min-w-0 truncate">
                                                                 {metrics.cpuModel ? <span className="mr-1">{shortenCpuModelName(metrics.cpuModel)} ·</span> : null}
-                                                                <span className="tabular-nums">{metrics.cpuPercent.toFixed(1)}%</span>
+                                                                <span className="tabular-nums">{metrics.unavailable?.includes('cpu') ? '—' : `${metrics.cpuPercent.toFixed(1)}%`}</span>
                                                             </span>
                                                         </div>
                                                     ) : null}
@@ -303,7 +304,7 @@ function GroupBlockImpl({
                                                         <div className="flex items-center justify-between gap-2">
                                                             <span className="flex items-center gap-1.5 sm:gap-2 shrink-0"><MemoryStick className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white/70" />{t('widgets:memory')}</span>
                                                             <span className="tabular-nums text-right min-w-0 truncate">
-                                                                {formatGiB(metrics.memUsed)}/{formatGiB(metrics.memTotal)} · {metrics.memPercent.toFixed(0)}%
+                                                                {metrics.unavailable?.includes('memory') ? '—' : `${formatGiB(metrics.memUsed)}/${formatGiB(metrics.memTotal)} · ${metrics.memPercent.toFixed(0)}%`}
                                                             </span>
                                                         </div>
                                                     ) : null}
@@ -311,7 +312,7 @@ function GroupBlockImpl({
                                                         <div className="flex items-center justify-between gap-2">
                                                             <span className="flex items-center gap-1.5 sm:gap-2 shrink-0"><HardDrive className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white/70" />{t('widgets:disk')}</span>
                                                             <span className="tabular-nums text-right min-w-0 truncate">
-                                                                {formatGiB(metrics.diskUsed)}/{formatGiB(metrics.diskTotal)} · {metrics.diskPercent.toFixed(0)}%
+                                                                {metrics.unavailable?.includes('disk') ? '—' : `${formatGiB(metrics.diskUsed)}/${formatGiB(metrics.diskTotal)} · ${metrics.diskPercent.toFixed(0)}%`}
                                                             </span>
                                                         </div>
                                                     ) : null}
@@ -350,7 +351,7 @@ function GroupBlockImpl({
                                         </WidgetBoundary>
                                     </div>
                                     {widget === 'metrics' && metricsErr ? (
-                                        <WidgetStatusFooter                                         data={metrics ? { fetchedAt: Math.floor(metrics.collectedAt / 1000) } : null} error={metricsErr} />
+                                        <WidgetStatusFooter error={metricsErr} />
                                     ) : getWidget(widget)?.fetchData ? (
                                         <WidgetStatusFooter
                                             data={byId.get(a.id)?.data}
@@ -463,6 +464,7 @@ function GroupBlockImpl({
                                             {statusMap?.[a.id] ? (
                                                 <StatusDot
                                                     status={statusMap[a.id].status}
+                                                    statusCode={statusMap[a.id].statusCode}
                                                     className="absolute -bottom-0.5 -right-0.5 ring-1 ring-black/40"
                                                 />
                                             ) : null}

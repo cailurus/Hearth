@@ -26,38 +26,39 @@ export function HolidaysWidget({ data, error }: HolidaysWidgetProps) {
         return <div className="flex h-full items-center justify-center text-sm text-white/60">—</div>
     }
 
-    return (
-        <div className="flex h-full flex-col gap-0.5 py-0.5">
-            {items.map((it, idx) => {
-                const days = typeof it.daysUntil === 'number' && Number.isFinite(it.daysUntil) ? it.daysUntil : null
-                const label = (lang === 'zh' ? String(it.localName || '').trim() : '') || String(it.name || '').trim() || '—'
-                const country = String(it.country || '').trim().toUpperCase()
-                const date = String(it.date || '').trim()
-                const { source, sourceUrl } = getWidgetStatus(it)
-                const daysLabel =
-                    days == null
-                        ? '—'
-                        : days <= 0
-                            ? t('today')
-                            : t('inDays', { days })
+    const dayFormatter = new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', {
+        month: 'short', day: 'numeric', timeZone: 'UTC',
+    })
+    const formatDay = (date: string) => dayFormatter.format(new Date(date + 'T00:00:00Z'))
 
+    return (
+        <div className="flex flex-col gap-2 tabular-nums">
+            {items.map((it) => {
+                const label = (lang === 'zh' && it.localName) || it.name
+                const { source, sourceUrl } = getWidgetStatus(it)
+                const start = it.startDate || it.date
+                const withYear = (date: string) => date.slice(0, 4) === start.slice(0, 4)
+                    ? formatDay(date) : `${date.slice(0, 4)} · ${formatDay(date)}`
+                const range = it.endDate && it.endDate !== start
+                    ? `${formatDay(start)} – ${withYear(it.endDate)}` : formatDay(start)
+                const countdown = it.daysUntil > 0 ? t(it.daysOff ? 'untilBreak' : 'inDays', { days: it.daysUntil }) : t('today')
+                const workdays = it.workdays?.map(withYear).join(lang === 'zh' ? '、' : ', ')
                 return (
-                    <div key={`${country}-${date}-${idx}`} className="flex items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                            <div className="truncate text-[11px] sm:text-[12px] font-medium leading-tight text-white/90">
-                                {sourceUrl ? (
-                                    <a href={sourceUrl} target="_blank" rel="noopener noreferrer"
-                                        className="hover:underline focus-visible:underline"
-                                        title={source ? t('dataSource', { source }) : undefined}>
-                                        {label}
-                                    </a>
-                                ) : label}
-                                {country ? <span className="font-normal text-white/50"> · {country}</span> : null}
-                            </div>
+                    <div key={`${it.country}-${it.date}-${it.name}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 text-xs leading-4">
+                        <div className="break-words font-medium text-white/95">
+                            {sourceUrl ? (
+                                <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:underline"
+                                    title={source ? t('dataSource', { source }) : undefined}>{label}</a>
+                            ) : label}
+                            <span className="text-white/70"> · {it.country}</span>
+                            {it.daysOff && it.daysOff > 1 ? <span> · {t('daysOff', { days: it.daysOff })}</span> : null}
+                            {it.isWorkday && <span className="text-amber-200"> · {t('makeupDay')}</span>}
                         </div>
-                        <div className="shrink-0 text-right tabular-nums">
-                            <div className="text-[10px] sm:text-[11px] leading-tight text-white/70">{daysLabel}</div>
-                            <div className="text-[9px] sm:text-[10px] leading-tight text-white/50">{date || '—'}</div>
+                        <div className="text-right text-white/90">{countdown}</div>
+                        <div className="col-span-2 text-[11px] text-white/70">
+                            {start.slice(0, 4)} · {range}
+                            {it.actualDate && ` · ${t('observedHoliday', { date: withYear(it.actualDate) })}`}
+                            {workdays && <span className="text-amber-200"> · {t('makeupDays', { dates: workdays })}</span>}
                         </div>
                     </div>
                 )

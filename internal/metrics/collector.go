@@ -56,7 +56,11 @@ func (c *Collector) collect() {
 	m, err := Collect(ctx)
 	if err != nil {
 		slog.Warn("metrics collector: collect failed", "error", err)
-		// Still try to store partial data.
+	}
+	// The history schema has no marker for missing counters. Leave a gap
+	// instead of storing a false zero that would distort rates and averages.
+	if m.CollectedAt == 0 || len(m.Unavailable) > 0 {
+		return
 	}
 
 	_, err = c.db.ExecContext(ctx,

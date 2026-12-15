@@ -3,6 +3,7 @@ package widgets
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -15,10 +16,13 @@ import (
 	"github.com/morezhou/hearth/internal/cache"
 )
 
-const weatherForecastFixture = `{
-	"current":{"temperature_2m":0,"weather_code":0,"wind_speed_10m":0},
-	"daily":{"time":["2026-09-08"],"weather_code":[3],"temperature_2m_max":[21.5],"temperature_2m_min":[12.4]}
-}`
+func weatherForecastFixture() string {
+	now := time.Now().UTC()
+	return fmt.Sprintf(`{
+	"current":{"time":"%s","temperature_2m":0,"weather_code":0,"wind_speed_10m":0},
+	"daily":{"time":["%s"],"weather_code":[3],"temperature_2m_max":[21.5],"temperature_2m_min":[12.4]}
+}`, now.Format("2006-01-02T15:04"), now.Format(time.DateOnly))
+}
 
 const weatherGeoFixture = `{"results":[{"id":1,"name":"Madison","latitude":43.07,"longitude":-89.4,"admin1":"Wisconsin","country":"United States","country_code":"US","population":269840}]}`
 
@@ -60,7 +64,7 @@ func TestWeatherCityOnlyCachesLocationWithoutTimezone(t *testing.T) {
 			if req.URL.Query().Get("latitude") != "43.07" || req.URL.Query().Get("longitude") != "-89.4" {
 				t.Errorf("wrong weather coordinates: %s", req.URL)
 			}
-			return weatherTestResponse(weatherForecastFixture)
+			return weatherTestResponse(weatherForecastFixture())
 		default:
 			return nil, errors.New("unexpected upstream")
 		}
@@ -96,19 +100,21 @@ func TestWeatherLocationKeepsCityDisambiguation(t *testing.T) {
 	}
 }
 
-func TestWeatherLocationFallbackKeepsFullQuery(t *testing.T) {
+func TestOutdatedForecastCannotReplaceValidWeather(t *testing.T) {
+	var calls atomic.Int32
 	setupWeatherTest(t, func(req *http.Request) (*http.Response, error) {
-		if req.URL.Host == "geocoding-api.open-meteo.com" {
-			return nil, errors.New("primary unavailable")
+		if calls.Add(1) == 1 {
+			return weatherTestResponse(weatherForecastFixture())
 		}
-		if req.URL.Host != "nominatim.openstreetmap.org" || req.URL.Query().Get("q") != "Cambridge, Massachusetts, United States" {
-			t.Errorf("lost disambiguation or requested timezone: %s", req.URL)
-		}
-		return weatherTestResponse(`[{"place_id":1,"lat":"42.37","lon":"-71.1","name":"Cambridge","address":{"state":"Massachusetts","country":"United States"}}]`)
+		return weatherTestResponse(`{"current":{"time":"1999-01-01T10:00","temperature_2m":33,"weather_code":0,"wind_speed_10m":0},"daily":{"time":["1999-01-01"],"weather_code":[0],"temperature_2m_max":[34],"temperature_2m_min":[22]}}`)
 	})
-	point, _, err := ResolveWeatherLocation(context.Background(), "Cambridge, Massachusetts, United States", "en")
-	if err != nil || point.Lat != 42.37 {
-		t.Fatalf("fallback failed: %+v, %v", point, err)
+	first, err := FetchOpenMeteo(context.Background(), "1", "2", "Town")
+	if err != nil || first.ObservedAt == 0 {
+		t.Fatalf("missing observation: %+v, %v", first, err)
+	}
+	next, err := FetchOpenMeteo(context.Background(), "1", "2", "Town", true)
+	if err != nil || next.Warning == "" || next.Temperature != first.Temperature || next.ObservedAt != first.ObservedAt {
+		t.Fatalf("outdated weather replaced snapshot: %+v, %v", next, err)
 	}
 }
 
@@ -123,8 +129,8 @@ func TestWeatherColdLookupPreservesNetworkErrors(t *testing.T) {
 	if err == nil || !errors.Is(err, outage) || strings.Contains(err.Error(), "city not found") {
 		t.Fatalf("network failure became no match: %v", err)
 	}
-	if calls.Load() != 2 {
-		t.Fatalf("expected one request per provider, got %d", calls.Load())
+	if calls.Load() != 1 {
+		t.Fatalf("expected one geocoding request, got %d", calls.Load())
 	}
 	_, err = SearchCitiesOpenMeteo(context.Background(), "长春", 8, "zh")
 	if err == nil || !errors.Is(err, outage) || strings.Contains(err.Error(), "city not found") {
@@ -134,9 +140,6 @@ func TestWeatherColdLookupPreservesNetworkErrors(t *testing.T) {
 
 func TestWeatherCityNotFoundRequiresSuccessfulEmptyResponses(t *testing.T) {
 	setupWeatherTest(t, func(req *http.Request) (*http.Response, error) {
-		if req.URL.Host == "nominatim.openstreetmap.org" {
-			return weatherTestResponse(`[]`)
-		}
 		return weatherTestResponse(`{"results":[]}`)
 	})
 	_, _, err := ResolveWeatherLocation(context.Background(), "Nowhere", "en")
@@ -158,7 +161,7 @@ func TestWeatherForcedRetryColdLocationFailure(t *testing.T) {
 		if req.URL.Host == "geocoding-api.open-meteo.com" {
 			return weatherTestResponse(weatherGeoFixture)
 		}
-		return weatherTestResponse(weatherForecastFixture)
+		return weatherTestResponse(weatherForecastFixture())
 	})
 	if _, err := FetchWeatherForCity(context.Background(), "Madison", "en"); err == nil {
 		t.Fatal("expected cold lookup error")
@@ -169,7 +172,7 @@ func TestWeatherForcedRetryColdLocationFailure(t *testing.T) {
 			t.Fatalf("manual refresh did not retry failed location: %v", err)
 		}
 	}
-	if locationCalls.Load() != 3 {
+	if locationCalls.Load() != 2 {
 		t.Fatalf("manual weather refresh re-resolved usable location: %d location calls", locationCalls.Load())
 	}
 }
@@ -185,14 +188,14 @@ func TestWeatherAndLocationStaleFastPathCoalescesRefresh(t *testing.T) {
 		if req.URL.Host == "geocoding-api.open-meteo.com" {
 			return weatherTestResponse(weatherGeoFixture)
 		}
-		return weatherTestResponse(weatherForecastFixture)
+		return weatherTestResponse(weatherForecastFixture())
 	})
 	weatherTTLCache = cache.New[Weather](time.Nanosecond)
 	weatherLocationCache = cache.New[GeoPoint](time.Nanosecond)
 	city := "Madison, Wisconsin, United States"
 	key := weatherLocationKey(city, "en")
 	weatherLocationCache.Set(key, GeoPoint{Lat: 43.07, Lon: -89.4, DisplayName: city})
-	weatherTTLCache.Set("43.07,-89.4", Weather{City: city, Temperature: 17, FetchedAt: 123})
+	weatherTTLCache.Set(weatherCacheKey("43.07", "-89.4"), Weather{City: city, Temperature: 17, FetchedAt: 123})
 	start := time.Now()
 	for range 10 {
 		w, err := FetchWeatherForCity(context.Background(), city, "en")
@@ -217,7 +220,7 @@ func TestWeatherAndLocationStaleFastPathCoalescesRefresh(t *testing.T) {
 	type refreshResult struct{ err error }
 	joined := make(chan refreshResult, 2)
 	go func() {
-		_, _, err := weatherTTLCache.Load(context.Background(), "43.07,-89.4", func(context.Context) (Weather, error) {
+		_, _, err := weatherTTLCache.Load(context.Background(), weatherCacheKey("43.07", "-89.4"), func(context.Context) (Weather, error) {
 			return Weather{}, errors.New("unexpected duplicate weather refresh")
 		}, true)
 		joined <- refreshResult{err}
@@ -237,7 +240,7 @@ func TestWeatherAndLocationStaleFastPathCoalescesRefresh(t *testing.T) {
 	if calls.Load() != 2 {
 		t.Fatalf("expected two coalesced refreshes, got %d", calls.Load())
 	}
-	w, ok := weatherTTLCache.GetStale("43.07,-89.4")
+	w, ok := weatherTTLCache.GetStale(weatherCacheKey("43.07", "-89.4"))
 	if !ok || w.Temperature != 0 || w.FetchedAt == 123 {
 		t.Fatalf("successful refresh did not replace old data: %+v", w)
 	}
@@ -247,7 +250,7 @@ func TestWeatherForcedFailureRetainsValuesAndWarning(t *testing.T) {
 	setupWeatherTest(t, func(req *http.Request) (*http.Response, error) {
 		return nil, errors.New("weather provider offline")
 	})
-	weatherTTLCache.Set("43.07,-89.4", Weather{Temperature: 17, FetchedAt: 123})
+	weatherTTLCache.Set(weatherCacheKey("43.07", "-89.4"), Weather{Temperature: 17, FetchedAt: 123})
 	w, err := FetchOpenMeteo(context.Background(), "43.07000", "-89.4000", "Madison", true)
 	if err != nil || w.Temperature != 17 || w.FetchedAt != 123 ||
 		!strings.Contains(w.Warning, "weather provider offline") || w.Refreshing {
@@ -268,7 +271,7 @@ func TestWeatherStaleLocationFailureRetainsCoordinatesAndWarning(t *testing.T) {
 	city := "Madison"
 	key := weatherLocationKey(city, "en")
 	weatherLocationCache.Set(key, GeoPoint{Lat: 43.07, Lon: -89.4, DisplayName: city})
-	weatherTTLCache.Set("43.07,-89.4", Weather{Temperature: 17, FetchedAt: 123})
+	weatherTTLCache.Set(weatherCacheKey("43.07", "-89.4"), Weather{Temperature: 17, FetchedAt: 123})
 	_, _, err := weatherLocationCache.Load(context.Background(), key, func(context.Context) (GeoPoint, error) {
 		return GeoPoint{}, errors.New("geocoding offline")
 	}, true)
@@ -317,7 +320,7 @@ func TestWeatherRejectsMissingUpstreamValues(t *testing.T) {
 			if _, err := FetchOpenMeteo(context.Background(), "1", "2", "Invalid"); err == nil {
 				t.Fatal("accepted fabricated zero/missing weather")
 			}
-			if _, ok := weatherTTLCache.GetStale("1,2"); ok {
+			if _, ok := weatherTTLCache.GetStale(weatherCacheKey("1", "2")); ok {
 				t.Fatal("invalid weather was cached")
 			}
 		})
@@ -344,7 +347,7 @@ func TestWeatherPersistenceRestoresGoodWeatherAndLocation(t *testing.T) {
 		if req.URL.Host == "geocoding-api.open-meteo.com" {
 			return weatherTestResponse(weatherGeoFixture)
 		}
-		return weatherTestResponse(weatherForecastFixture)
+		return weatherTestResponse(weatherForecastFixture())
 	})
 	root := t.TempDir()
 	if err := ConfigureWeatherPersistence(root); err != nil {

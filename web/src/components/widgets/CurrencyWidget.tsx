@@ -29,7 +29,7 @@ function CurrencyRow({ pair, from, to, loading, error }: { pair?: CurrencyPair; 
         : '—'
     const pct = hasData && typeof pair.change === 'number' && Number.isFinite(pair.change) ? pair.change : null
     const pctLabel = pct == null ? '—' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`
-    const pctColor = pct == null ? 'text-white/60' : pct >= 0 ? 'text-green-400/80' : 'text-red-400/80'
+    const pctColor = pct == null ? 'text-white/75' : pct >= 0 ? 'text-green-200' : 'text-red-200'
     const arrow = pct == null ? '' : pct >= 0 ? '▲' : '▼'
     const series = hasData && Array.isArray(pair.series)
         ? pair.series.filter((n) => Number.isFinite(n))
@@ -38,23 +38,23 @@ function CurrencyRow({ pair, from, to, loading, error }: { pair?: CurrencyPair; 
     const toFlag = CURRENCY_FLAGS[to] ?? ''
 
     return (
-        <div className="flex min-w-0 items-center gap-1.5 text-[10px] sm:text-[11px]" aria-busy={pending}>
+        <div className="flex min-w-0 items-center gap-2 text-xs" aria-busy={pending}>
             {/* Pair label */}
-            <div className="w-[86px] sm:w-24 shrink-0">
+            <div className="w-[118px] shrink-0">
                 <div className="flex items-center gap-0.5 font-medium text-white/90">
-                    {fromFlag && <span className="text-[10px]">{fromFlag}</span>}
+                    {fromFlag && <span>{fromFlag}</span>}
                     <span>{from}</span>
                     <span className="text-white/30">/</span>
-                    {toFlag && <span className="text-[10px]">{toFlag}</span>}
+                    {toFlag && <span>{toFlag}</span>}
                     <span>{to}</span>
-                    {arrow ? <span className={`ml-0.5 text-[9px] sm:text-[10px] ${pctColor}`}>{arrow}</span> : null}
+                    {arrow ? <span className={`ml-0.5 text-[11px] ${pctColor}`}>{arrow}</span> : null}
                 </div>
                 {pair?.date ? (
-                    <div className="truncate text-[8px] text-white/45" title={t('referenceDate', { date: pair.date })}>
+                    <div className="truncate text-[11px] text-white/75" title={t('referenceDate', { date: pair.date })}>
                         {t('referenceDate', { date: pair.date })}
                     </div>
                 ) : null}
-                {hasData && (pair?.stale || pair?.error) ? <div className="truncate text-[8px] text-amber-200/75" title={pair.error}>{t('cachedData')}</div> : null}
+                {hasData && (pair?.stale || pair?.error) ? <div className="truncate text-[11px] text-amber-200" title={pair.error}>{t('cachedData')}</div> : null}
             </div>
 
             {/* Sparkline */}
@@ -71,7 +71,7 @@ function CurrencyRow({ pair, from, to, loading, error }: { pair?: CurrencyPair; 
                 <div className={`truncate tabular-nums ${hasData ? 'text-white/90' : 'text-white/50'}`} title={pair?.error}>
                     {hasData ? rate : t(pending ? 'loading' : 'unavailable')}
                 </div>
-                <div className={`tabular-nums text-[9px] sm:text-[10px] ${pctColor}`}>{pctLabel}</div>
+                <div className={`tabular-nums text-[11px] ${pctColor}`}>{pctLabel}</div>
             </div>
         </div>
     )
@@ -142,7 +142,7 @@ export const currencyWidget = defineWidget<CurrencyConfig, CurrencyResponse, 'cu
     kind: 'currency',
     labelKey: 'widgets:currency',
     defaultConfig: CURRENCY_DEFAULT_CONFIG,
-    pollIntervalMs: 5 * 60 * 1000,
+    pollIntervalMs: 30 * 60 * 1000,
     fetchData: async (cfg, signal, options) => {
         const pairs = (Array.isArray(cfg.pairs) ? cfg.pairs : [])
             .map((x) => String(x ?? '').trim())

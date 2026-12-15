@@ -11,7 +11,7 @@ interface RSSWidgetProps {
 }
 
 function timeAgo(ts: number, lang: 'zh' | 'en'): string {
-    if (ts <= 0) return ''
+    if (ts <= 0 || ts > Date.now() / 1000 + 60) return ''
     const now = Date.now() / 1000
     const diff = Math.max(0, now - ts)
 
@@ -59,19 +59,18 @@ export function RSSWidget({ data, error, lang }: RSSWidgetProps) {
     return (
         <div className="scrollbar-thin -mr-1 flex h-full flex-col gap-2.5 overflow-y-auto pr-1">
             {items.map((item, i) => (
-                <div key={`${item.link}-${i}`} className="min-w-0">
+                <div key={`${item.link}-${i}`} className="min-w-0 shrink-0">
                     <a
                         href={item.link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="block truncate text-[12px] leading-snug text-white/85 hover:text-white sm:text-[13px]"
+                        className="line-clamp-2 break-words text-[12px] leading-snug text-white/85 hover:text-white sm:text-[13px]"
                         title={item.title}
                     >
                         {item.title}
                     </a>
-                    <div className="mt-0.5 truncate text-[10px] text-white/40 sm:text-[11px]">
-                        {item.source}
-                        {item.publishedAt > 0 ? ` · ${timeAgo(item.publishedAt, lang)}` : ''}
+                    <div className="mt-0.5 truncate text-[11px] text-white/75">
+                        {[item.source, timeAgo(item.publishedAt, lang)].filter(Boolean).join(' · ')}
                     </div>
                 </div>
             ))}

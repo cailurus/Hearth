@@ -35,9 +35,10 @@ async function exerciseDashboard() {
         { id: 'metrics', groupId: 'sys', name: 'Metrics', url: 'widget:metrics' },
         { id: 'notes', groupId: 'sys', name: 'Notes', url: 'widget:notes' },
         { id: 'legacy', groupId: 'sys', name: 'Weather', url: 'widget:weather?city=Paris#forecast' },
-        { id: 'app', groupId: 'links', name: 'Test link', url: location.origin },
+        { id: 'app', groupId: 'links', name: 'Test link', url: location.origin, iconPath: 'lucide:Server' },
         { id: 'follow', groupId: 'sys', name: 'Default city', url: 'widget:weather', description: '{"followDefault":true}' },
         { id: 'calendar', groupId: 'sys', name: 'Holidays', url: 'widget:holidays?c=CN#today' },
+        { id: 'clocks', groupId: 'sys', name: 'World clock', url: 'widget:timezones', description: '{"clocks":[]}' },
     ].map((app, sortOrder) => ({ ...app, sortOrder }))
     let settings = {
         language: 'en', siteTitle: 'Fixture', greeting: { enabled: false },
@@ -91,7 +92,7 @@ async function exerciseDashboard() {
                 return json(tag ? [...apps, { ...apps[3], id: 'docker:abc', name: 'Label app', source: 'docker' }] : apps)
             case '/api/apps/status':
                 statusCalls++
-                return json({ items: [] })
+                return json({ items: [{ id: 'app', status: 'error', statusCode: 500, latencyMs: 1 }] })
             case '/api/apps/metrics':
                 if (rejectFirstEdit) {
                     rejectFirstEdit = false
@@ -106,7 +107,8 @@ async function exerciseDashboard() {
             }
             case '/api/widgets/holidays':
                 calendarQuery = url.searchParams
-                return json({ items: [] })
+                return json({ items: [{ country: 'CN', name: 'Spring Festival', localName: '春节', date: '2027-02-05',
+                    startDate: '2027-02-05', endDate: '2027-02-13', daysOff: 9, daysUntil: 52, workdays: ['2027-01-31', '2027-02-14'] }] })
             case '/api/metrics/host':
                 metricsCalls++
                 return json({ cpuPercent: 4, memPercent: 10, diskPercent: 10, collectedAt: Date.now() })
@@ -129,6 +131,10 @@ async function exerciseDashboard() {
     await wait(() => text('Test link') && text('First note'), 'Background failure hid the dashboard')
     await wait(() => statusCalls > 0 && text('Paris') && text('Beijing'), 'Legacy or default weather did not render')
     check(statusCalls === 1 && cities.size === 2, 'Duplicate first probe or incorrect weather city')
+    await wait(() => text('Tokyo') && text('London') && text('New York') && text('Paris'), 'Clock defaults missing')
+    await wait(() => text('9 days off') && text('Work on Jan 31, Feb 14') && text('Feb 5 – Feb 13'), 'Holiday range or makeup days missing')
+    await wait(() => find('[aria-label="Server error · HTTP 500"]'), 'Server error marked healthy')
+    await wait(() => find('a svg.lucide rect'), 'Local custom icon missing')
     check(calendarQuery?.get('countries') === 'CN' && calendarQuery.get('timezone') === Intl.DateTimeFormat().resolvedOptions().timeZone,
         'Legacy holiday query or browser timezone missing')
     show(false)
@@ -158,6 +164,7 @@ async function exerciseDashboard() {
     await wait(() => text('First note'), 'Admin did not reload notes')
     find('[aria-label=edit]').click()
     await wait(() => find('[role=dialog] select'), 'Metrics editor did not open')
+    check(find('[role=dialog] select').value === '5', 'Wrong default metrics interval')
     find('[aria-label=close]').click()
     await wait(() => !find('[role=dialog]'), 'Metrics editor did not close')
     check(rejectFirstEdit, 'Opening the editor wrote unnecessary defaults')

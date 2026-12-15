@@ -1,11 +1,3 @@
-/**
- * 24 Solar Terms (二十四节气) Calculator
- *
- * Based on the Sun's ecliptic longitude. Each term corresponds to
- * a 15-degree increment. The algorithm uses a polynomial approximation
- * for the Julian date of each term, accurate to ~1 minute for 1900-2100.
- */
-
 const TERM_NAMES_ZH = [
     '小寒', '大寒', '立春', '雨水', '惊蛰', '春分',
     '清明', '谷雨', '立夏', '小满', '芒种', '夏至',
@@ -22,8 +14,16 @@ const TERM_NAMES_EN = [
     'Start of Winter', 'Minor Snow', 'Major Snow', 'Winter Solstice',
 ]
 
-// Coefficients for calculating solar term Julian dates.
-// Based on Jean Meeus' astronomical algorithms, simplified for 1900-2100.
+// Hong Kong Observatory, UTC+8 calendar dates, two terms per month.
+// https://www.hko.gov.hk/en/gts/astronomy/Solar_Term.htm
+const publishedDays: Record<number, number[]> = {
+    2025: [5, 20, 3, 18, 5, 20, 4, 20, 5, 21, 5, 21, 7, 22, 7, 23, 7, 23, 8, 23, 7, 22, 7, 21],
+    2026: [5, 20, 4, 18, 5, 20, 5, 20, 5, 21, 5, 21, 7, 23, 7, 23, 7, 23, 8, 23, 7, 22, 7, 22],
+    2027: [5, 20, 4, 19, 6, 21, 5, 20, 6, 21, 6, 21, 7, 23, 8, 23, 8, 23, 8, 23, 7, 22, 7, 22],
+    2028: [6, 20, 4, 19, 5, 20, 4, 19, 5, 20, 5, 21, 6, 22, 7, 22, 7, 22, 8, 23, 7, 22, 6, 21],
+}
+
+// Approximation for years outside the published table.
 const C_20TH = [
     6.11, 20.84, 4.15, 19.04, 6.11, 20.87,
     5.59, 20.53, 6.36, 21.37, 6.22, 21.81,
@@ -42,6 +42,7 @@ const C_21ST = [
  * termIndex: 0-23 (小寒=0, 大寒=1, ..., 冬至=23)
  */
 function solarTermDay(year: number, termIndex: number): number {
+    if (publishedDays[year]) return publishedDays[year][termIndex]
     const coeffs = year < 2000 ? C_20TH : C_21ST
     const y = year % 100
     const century = year < 2000 ? 0 : 1
@@ -83,6 +84,7 @@ export function getNearestSolarTerm(
 ): SolarTermInfo | null {
     const names = lang === 'zh' ? TERM_NAMES_ZH : TERM_NAMES_EN
     const year = now.getFullYear()
+    const today = Date.UTC(year, now.getMonth(), now.getDate())
 
     // Check terms from this year and adjacent months of prev/next year
     const candidates: SolarTermInfo[] = []
@@ -93,10 +95,7 @@ export function getNearestSolarTerm(
             const day = solarTermDay(y, i)
             const termDate = new Date(y, month - 1, day)
 
-            const diff = Math.floor(
-                (termDate.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) /
-                (1000 * 60 * 60 * 24),
-            )
+            const diff = (Date.UTC(y, month - 1, day) - today) / 86400000
 
             if (diff >= -7 && diff <= 7) {
                 candidates.push({

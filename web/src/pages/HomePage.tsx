@@ -128,6 +128,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
         lang, data: null, error: null, refreshing: false,
     })
     const [quoteRefresh, setQuoteRefresh] = useState(0)
+    const lastQuoteRefresh = useRef(0)
     const visible = usePageVisible()
     const quoteEnabled = visible && !!settings && settings.greeting?.enabled !== false
     const quote = quoteState.lang === lang ? quoteState.data : null
@@ -172,7 +173,9 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                 if (!disposed) pollTimer = window.setTimeout(load, delay)
             }
         }
-        void load(quoteRefresh > 0)
+        const force = quoteRefresh !== lastQuoteRefresh.current
+        lastQuoteRefresh.current = quoteRefresh
+        void load(force)
         return () => {
             disposed = true
             controller?.abort()
@@ -352,7 +355,6 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
     const bgParams = new URLSearchParams({
         v: String(bgRefresh.bgNonce),
         provider: settings?.background?.provider ?? bg?.provider ?? 'default',
-        query: settings?.background?.unsplashQuery ?? '',
     })
     const bgUrl = baseBgUrl + (baseBgUrl.includes('?') ? '&' : '?') + bgParams
 
@@ -504,7 +506,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                                                 : ''
                                             }`}
                                     >
-                                        <h1 className="text-4xl font-semibold tracking-tight">{title}</h1>
+                                        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
                                         {settings?.greeting?.enabled !== false ? (
                                             <Greeting now={now} username={me?.username} lang={lang} quote={quote}
                                                 quoteError={quoteState.lang === lang ? quoteState.error : null}

@@ -46,9 +46,25 @@ type Cache[T any] struct {
 	flights     map[string]chan struct{}
 	failures    map[string]failure
 	ttl         time.Duration
+	expiresAt   func(Entry[T]) time.Time
 	maxAge      time.Duration
 	loadTimeout time.Duration
 	directory   string
+}
+
+// NewWithExpiry supports providers with scheduled publications. SetMaxStale
+// still bounds how long the last successful snapshot may be used on failure.
+func NewWithExpiry[T any](expiresAt func(Entry[T]) time.Time) *Cache[T] {
+	c := New[T](0)
+	c.expiresAt = expiresAt
+	return c
+}
+
+func (c *Cache[T]) expired(entry Entry[T]) bool {
+	if c.expiresAt != nil {
+		return !time.Now().Before(c.expiresAt(entry))
+	}
+	return time.Since(entry.FetchedAt) >= c.ttl
 }
 
 func New[T any](ttl time.Duration) *Cache[T] {
@@ -103,7 +119,7 @@ func (c *Cache[T]) Get(key string) (T, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	entry, ok := c.entryLocked(key)
-	if !ok || time.Since(entry.FetchedAt) >= c.ttl {
+	if !ok || c.expired(entry) {
 		var zero T
 		return zero, false
 	}
@@ -244,7 +260,7 @@ func (c *Cache[T]) refresh(ctx context.Context, key string, done chan struct{}, 
 func (c *Cache[T]) stateLocked(key string, entry Entry[T]) State {
 	return State{
 		FetchedAt:  entry.FetchedAt,
-		Stale:      !entry.FetchedAt.IsZero() && time.Since(entry.FetchedAt) >= c.ttl,
+		Stale:      !entry.FetchedAt.IsZero() && c.expired(entry),
 		Refreshing: c.flights[key] != nil,
 		Err:        c.failures[key].err,
 	}

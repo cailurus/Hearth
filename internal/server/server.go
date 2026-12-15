@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/morezhou/hearth/internal/auth"
 	"github.com/morezhou/hearth/internal/background"
+	"github.com/morezhou/hearth/internal/cache"
 	"github.com/morezhou/hearth/internal/docker"
 	"github.com/morezhou/hearth/internal/icon"
 	"github.com/morezhou/hearth/internal/metrics"
@@ -29,19 +31,22 @@ import (
 
 // db is stored so we can close it on shutdown.
 
-
 // Version is set at build time via ldflags.
 var Version = "dev"
 
 type Server struct {
-	cfg          Config
-	router       chi.Router
-	db           *sql.DB
-	store        *store.Store
-	auth         *auth.Service
-	iconResolver *icon.Resolver
+	cfg              Config
+	router           chi.Router
+	db               *sql.DB
+	store            *store.Store
+	auth             *auth.Service
+	iconResolver     *icon.Resolver
 	bgSvc            *background.Service
 	dockerClient     *docker.Client
+	dockerSnapshots  *cache.Cache[docker.Response]
+	dockerGeneration atomic.Uint64
+	appProbes        *cache.Cache[appStatus]
+	latestRelease    *cache.Cache[string]
 	metricsCollector *metrics.Collector
 
 	// dockerAllowPatterns is the compiled allow-list of container name regexes
@@ -155,6 +160,9 @@ func New(cfg Config) (*Server, error) {
 		iconResolver:         iconResolver,
 		bgSvc:                bgSvc,
 		dockerClient:         dockerClient,
+		dockerSnapshots:      newSnapshotCache[docker.Response](2 * time.Second),
+		appProbes:            newSnapshotCache[appStatus](5 * time.Second),
+		latestRelease:        newSnapshotCache[string](24 * time.Hour),
 		metricsCollector:     mc,
 		dockerAllowPatterns:  allowPatterns,
 		trustedProxyNetworks: trustedProxyNets,
@@ -345,14 +353,11 @@ func (s *Server) buildRouter() chi.Router {
 		r.With(s.requireAdmin).Post("/api/icon/resolve", s.handleResolveIcon)
 		r.With(s.requireAdmin).Post("/api/background/refresh", s.handleRefreshBackground)
 
+		r.Get("/api/version/latest", s.handleLatestVersion)
 		r.Get("/api/widgets/weather", s.handleGetWeather)
 		r.Get("/api/widgets/geocode", s.handleSearchCity)
 		r.Get("/api/widgets/timezone", s.handleGetCityTimezone)
 		r.Get("/api/widgets/timezones", s.handleGetTimezones)
-		r.Get("/api/widgets/markets", s.handleGetMarkets)
-		r.Get("/api/widgets/markets/search", s.handleSearchMarkets)
-		r.Get("/api/widgets/markets/icon", s.handleGetMarketIcon)
-		r.Head("/api/widgets/markets/icon", s.handleGetMarketIcon)
 		r.Get("/api/widgets/holidays", s.handleGetHolidays)
 		r.Get("/api/widgets/holidays/countries", s.handleListHolidayCountries)
 		r.Get("/api/widgets/rss", s.handleGetRSS)

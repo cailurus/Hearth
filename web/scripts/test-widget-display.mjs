@@ -1,22 +1,13 @@
 import assert from 'node:assert/strict'
-import { marketPrice, formatMarketPrice, financialRowState } from '../src/utils/financialDisplay.ts'
+import { tzDeltaMeta } from '../src/utils/worldClock.ts'
+import { weatherCodeLabel } from '../src/utils/weather.ts'
+import { getNearestSolarTerm } from '../src/utils/solarTerms.ts'
+import { getWidgetStatus } from '../src/utils/widgetStatus.ts'
+import { ymdKey } from '../src/utils/formatting.ts'
+import { financialRowState } from '../src/utils/financialDisplay.ts'
 import { weatherCoordinates, weatherLocation, weatherQuery, weatherExpired, widgetWeather } from '../src/utils/weatherLocation.ts'
 import { getWidgetSources, getWidgetSourceErrors } from '../src/utils/widgetSources.ts'
 
-const quote = { symbol: '0700.HK', kind: 'stock', changePct24h: 1, series: [] }
-assert.deepEqual(marketPrice({ ...quote, price: 500, currency: 'HKD' }, quote.symbol), { price: 500, currency: 'HKD' })
-assert.match(formatMarketPrice({ ...quote, price: 500, currency: 'HKD' }, quote.symbol, 'en'), /HKD/)
-assert.match(formatMarketPrice({ ...quote, price: 500, currency: 'HKD' }, quote.symbol, 'zh'), /HKD/)
-assert.deepEqual(marketPrice({ ...quote, priceUsd: 500 }, quote.symbol), { price: 500, currency: 'HKD' })
-assert.deepEqual(marketPrice({ ...quote, priceUsd: 100 }, 'AAPL'), { price: 100, currency: 'USD' })
-assert.deepEqual(marketPrice({ ...quote, price: 90, priceUsd: 100, currency: 'EUR' }, 'SAP'), { price: 90, currency: 'EUR' })
-assert.equal(marketPrice({ ...quote, priceUsd: 500, currency: 'HKD' }, quote.symbol), null)
-assert.deepEqual(marketPrice({ ...quote, price: 500, priceUsd: 1, currency: 'HKD' }, quote.symbol), { price: 500, currency: 'HKD' })
-for (const price of [0, -1, NaN, Infinity, '100']) {
-    assert.equal(marketPrice({ ...quote, price }, quote.symbol), null)
-}
-assert.equal(marketPrice({ ...quote, price: 0, priceUsd: 100 }, quote.symbol), null)
-assert.equal(formatMarketPrice(undefined, 'AAPL', 'en'), null)
 assert.equal(financialRowState(false, { pending: true }), 'pending')
 assert.equal(financialRowState(false, { error: 'failed' }), 'unavailable')
 assert.equal(financialRowState(false, undefined, false), 'unavailable', 'Missing rows in completed responses are unavailable')
@@ -50,4 +41,25 @@ assert.deepEqual(Object.fromEntries(weatherQuery(selected, 'en')), {
 })
 assert.deepEqual(Object.fromEntries(weatherQuery({ city: ' Shanghai ' }, 'zh')), { city: 'Shanghai', lang: 'zh' })
 assert.deepEqual(Object.fromEntries(weatherQuery({ city: 'Paris', lat: 48.8 }, 'en')), { city: 'Paris', lang: 'en' })
-console.log('Widget display and weather-coordinate smoke tests passed')
+const winter = Date.UTC(2027, 0, 1, 0, 0)
+assert.equal(ymdKey(new Date(winter), 'Asia/Shanghai'), '2027-01-01')
+assert.equal(ymdKey(new Date(winter), 'America/New_York'), '2026-12-31')
+assert.equal(tzDeltaMeta(winter, 'Asia/Shanghai', 'Asia/Kolkata').offsetLabel, '−02:30')
+assert.equal(tzDeltaMeta(winter, 'Asia/Shanghai', 'Asia/Kathmandu').offsetLabel, '−02:15')
+assert.equal(tzDeltaMeta(winter, 'UTC', 'Asia/Kathmandu').offsetLabel, '+05:45')
+assert.equal(tzDeltaMeta(winter, 'Asia/Shanghai', 'America/New_York').day, -1)
+assert.equal(tzDeltaMeta(winter, 'UTC', 'America/New_York').offsetLabel, '−05:00')
+assert.equal(tzDeltaMeta(Date.UTC(2027, 6, 1), 'UTC', 'America/New_York').offsetLabel, '−04:00')
+assert.equal(tzDeltaMeta(winter, 'UTC', 'bad/timezone'), null)
+for (const [year, month, day, name] of [[2026, 1, 5, '小寒'], [2026, 2, 18, '雨水'], [2027, 1, 5, '小寒'], [2028, 12, 21, '冬至']]) {
+    const term = getNearestSolarTerm(new Date(year, month - 1, day, 23, 59), 'zh')
+    assert.equal(term.name, name)
+    assert.equal(term.daysFromNow, 0)
+}
+assert.equal(weatherCodeLabel(1, 'zh'), '大致晴朗')
+assert.equal(weatherCodeLabel(1, 'en'), 'Mainly clear')
+assert.equal(weatherCodeLabel(66, 'zh'), '冻雨')
+const report = { observedAt: 100, fetchedAt: 500 }
+assert.equal(getWidgetStatus(report).fetchedAt, 100)
+assert.ok(weatherExpired(report, 100000 + 24 * 3600000))
+console.log('Widget display, clock, calendar and weather smoke tests passed')

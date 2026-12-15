@@ -137,12 +137,12 @@ func TestHolidayPartialCountryFailuresPreserveOtherCountries(t *testing.T) {
 		switch {
 		case strings.HasSuffix(req.URL.Path, "/2027.json"):
 			return feedFixtureResponse(`{"year":2027,"days":[]}`, http.StatusOK)
-		case strings.HasSuffix(req.URL.Path, "/DE"):
+		case strings.Contains(req.URL.Path, "/DE/"):
 			return feedFixtureResponse("untrusted response body", http.StatusServiceUnavailable)
-		case strings.Contains(req.URL.Path, "/2026/US"):
-			return feedFixtureResponse(`[{"date":"2026-09-26","name":"Fixture event","localName":"Fixture event"}]`, http.StatusOK)
-		case strings.Contains(req.URL.Path, "/2027/US"):
-			return feedFixtureResponse(`[{"date":"2027-01-01","name":"Next fixture event","localName":"Next fixture event"}]`, http.StatusOK)
+		case strings.Contains(req.URL.Path, "/api/v4/Holidays/US/2026"):
+			return feedFixtureResponse(`[{"date":"2026-09-28","name":"Fixture event","countryCode":"US","nationalHoliday":true,"holidayTypes":["Public"]}]`, http.StatusOK)
+		case strings.Contains(req.URL.Path, "/api/v4/Holidays/US/2027"):
+			return feedFixtureResponse(`[{"date":"2027-01-01","name":"Next fixture event","countryCode":"US","nationalHoliday":true,"holidayTypes":["Public"]}]`, http.StatusOK)
 		default:
 			t.Errorf("unexpected source: %s", req.URL)
 			return nil, errors.New("unexpected fixture request")
@@ -251,8 +251,8 @@ func TestHolidayCountryYearConcurrencyBounded(t *testing.T) {
 		<-release
 		active.Add(-1)
 		parts := strings.Split(req.URL.Path, "/")
-		year := parts[len(parts)-2]
-		body := fmt.Sprintf(`[{"date":"%s-10-01","name":"Fixture event","localName":"Fixture event"}]`, year)
+		year := parts[len(parts)-1]
+		body := fmt.Sprintf(`[{"date":"%s-10-01","name":"Fixture event","countryCode":"%s","nationalHoliday":true,"holidayTypes":["Public"]}]`, year, parts[len(parts)-2])
 		return feedFixtureResponse(body, http.StatusOK)
 	})
 	countries := []string{"US", "GB", "DE", "FR", "JP", "IT", "CA", "BR"}

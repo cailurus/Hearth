@@ -1,14 +1,12 @@
 /**
  * Lucide 图标选择器组件
- * 使用在线搜索，不打包本地图标
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, X, Loader2 } from 'lucide-react'
 
-// Lucide CDN URL for SVG icons - pinned version for security
-const LUCIDE_CDN_BASE = 'https://unpkg.com/lucide-static@0.460.0/icons'
+import { LocalIcon } from './LocalIcon'
 
 interface LucideIcon {
     name: string
@@ -189,7 +187,7 @@ export function IconPicker({ open, onClose, onSelect }: IconPickerProps) {
                                     className="flex flex-col items-center justify-center rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white transition-colors"
                                     title={`${icon.name}${icon.tags?.length ? ` (${icon.tags.slice(0, 3).join(', ')})` : ''}`}
                                 >
-                                    <LucideIconPreview name={icon.name} className="h-6 w-6" />
+                                    <LocalIcon name={icon.name} className="h-6 w-6" />
                                 </button>
                             ))}
                         </div>
@@ -204,110 +202,4 @@ export function IconPicker({ open, onClose, onSelect }: IconPickerProps) {
     )
 }
 
-/**
- * 从 CDN 加载 Lucide 图标 SVG
- */
-interface LucideIconPreviewProps {
-    name: string
-    className?: string
-}
-
-// Cache for loaded SVGs (with size limit)
-const svgCache = new Map<string, string>()
-const SVG_CACHE_MAX = 200
-
-function sanitizeSvg(raw: string): string {
-    return raw
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/\son\w+\s*=\s*"[^"]*"/gi, '')
-        .replace(/\son\w+\s*=\s*'[^']*'/gi, '')
-        .replace(/<use[^>]*href\s*=\s*["'][^#][^"']*["'][^>]*\/?>/gi, '')
-}
-
-function cacheSvg(key: string, value: string) {
-    if (svgCache.size >= SVG_CACHE_MAX) {
-        const keys = Array.from(svgCache.keys())
-        for (let i = 0; i < keys.length / 2; i++) {
-            svgCache.delete(keys[i])
-        }
-    }
-    svgCache.set(key, value)
-}
-
-export function LucideIconPreview(props: LucideIconPreviewProps) {
-    return <IconPreviewImage key={props.name} {...props} />
-}
-
-function IconPreviewImage({ name, className = 'h-6 w-6' }: LucideIconPreviewProps) {
-    const [svg, setSvg] = useState<string | null>(() => svgCache.get(name) || null)
-    const [error, setError] = useState(false)
-
-    useEffect(() => {
-        if (svg) return
-
-        let mounted = true
-        const loadSvg = async () => {
-            try {
-                const res = await fetch(`${LUCIDE_CDN_BASE}/${name}.svg`)
-                if (res.ok && mounted) {
-                    const text = sanitizeSvg(await res.text())
-                    cacheSvg(name, text)
-                    setSvg(text)
-                } else if (mounted) {
-                    setError(true)
-                }
-            } catch {
-                if (mounted) setError(true)
-            }
-        }
-        loadSvg()
-
-        return () => { mounted = false }
-    }, [name, svg])
-
-    if (error || !svg) {
-        return (
-            <div className={`${className} flex items-center justify-center rounded bg-white/10`}>
-                <span className="text-[8px] text-white/30">?</span>
-            </div>
-        )
-    }
-
-    // Parse dimensions from className
-    const sizeMatch = className.match(/h-(\d+)/)
-    const size = sizeMatch ? parseInt(sizeMatch[1]) * 4 : 24
-
-    return (
-        <div
-            className={className}
-            style={{ width: size, height: size }}
-            dangerouslySetInnerHTML={{
-                __html: svg.replace(
-                    '<svg',
-                    `<svg width="${size}" height="${size}" class="text-current" style="color: currentColor"`
-                ).replace(/stroke="[^"]*"/g, 'stroke="currentColor"')
-            }}
-        />
-    )
-}
-
-/**
- * 渲染 Lucide 图标的辅助组件（用于 AppIcon）
- * 从 CDN 加载 SVG
- */
-interface LucideIconDisplayProps {
-    name: string
-    className?: string
-}
-
-export function LucideIconDisplay({ name, className = 'h-6 w-6' }: LucideIconDisplayProps) {
-    // Convert PascalCase to kebab-case for CDN URL
-    const kebabName = name
-        .replace(/([a-z])([A-Z])/g, '$1-$2')
-        .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2')
-        .toLowerCase()
-
-    return <LucideIconPreview name={kebabName} className={className} />
-}
-
-export default IconPicker
+export { LocalIcon as LucideIconDisplay }

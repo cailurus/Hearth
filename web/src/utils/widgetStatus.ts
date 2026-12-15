@@ -12,7 +12,7 @@ export function getWidgetStatus(data: unknown): WidgetStatus {
     const fetchedAt = 'fetchedAt' in data && typeof data.fetchedAt === 'number' && data.fetchedAt > 0
         ? data.fetchedAt : undefined
     return {
-        fetchedAt,
+        fetchedAt: 'observedAt' in data && typeof data.observedAt === 'number' && data.observedAt > 0 ? data.observedAt : fetchedAt,
         stale: 'stale' in data && data.stale === true,
         refreshing: 'refreshing' in data && data.refreshing === true,
         warning: 'warning' in data && typeof data.warning === 'string' ? data.warning : undefined,

@@ -5,7 +5,7 @@
 import { useState, useEffect, useRef } from 'react'
 
 // Video is stored in public/assets/videos/rain.mp4
-// In Docker, this file doesn't exist - need to download from GitHub
+// Docker installations can mount a local MP4 at the same path.
 const LOCAL_VIDEO_PATH = '/assets/videos/rain.mp4'
 const GITHUB_VIDEO_URL = 'https://raw.githubusercontent.com/cailurus/Hearth/main/web/public/assets/videos/rain.mp4'
 
@@ -67,9 +67,9 @@ async function saveVideoToDB(blob: Blob): Promise<void> {
 async function checkLocalVideo(signal: AbortSignal): Promise<boolean> {
     try {
         const response = await fetch(LOCAL_VIDEO_PATH, { method: 'HEAD', signal })
-        // Check if file exists and has reasonable size (not an error page)
         const contentLength = response.headers.get('content-length')
-        return response.ok && contentLength !== null && parseInt(contentLength, 10) > 1000000
+        return response.ok && response.headers.get('content-type')?.split(';')[0] === 'video/mp4'
+            && (contentLength === null || Number(contentLength) > 0)
     } catch {
         return false
     }
@@ -90,10 +90,14 @@ export function useVideoBackground(enabled: boolean): VideoBackgroundState {
         setIsReady(false)
         setIsDownloading(false)
         setError(null)
+        setAttempt(0)
     }
 
     useEffect(() => {
-        if (!enabled) return
+        if (!enabled) {
+            skipBrokenSource.current = false
+            return
+        }
         const controller = new AbortController()
         const { signal } = controller
         const deadline = window.setTimeout(() => controller.abort(), 45000)
@@ -159,16 +163,21 @@ export function useVideoBackground(enabled: boolean): VideoBackgroundState {
 
     useEffect(() => {
         if (!enabled || !error) return
-        const retry = () => { if (!document.hidden) setAttempt(value => value + 1) }
-        const timer = window.setInterval(retry, 60000)
+        const retry = () => {
+            if (document.hidden) return
+            setError(null)
+            setAttempt(value => value + 1)
+        }
+        const delay = Math.min(60_000 * 2 ** attempt, 30 * 60_000)
+        const timer = window.setTimeout(retry, delay)
         window.addEventListener('online', retry)
         document.addEventListener('visibilitychange', retry)
         return () => {
-            window.clearInterval(timer)
+            window.clearTimeout(timer)
             window.removeEventListener('online', retry)
             document.removeEventListener('visibilitychange', retry)
         }
-    }, [enabled, error])
+    }, [enabled, error, attempt])
 
     const playbackFailed = () => {
         skipBrokenSource.current = true

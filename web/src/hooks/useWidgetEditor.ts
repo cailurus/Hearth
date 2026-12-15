@@ -12,9 +12,9 @@ import {
     widgetQueryFromUrl,
     widgetCountries,
     safeParseJSON,
-    ensureFourMarketSymbols,
+    clocksFromCfg,
+    normalizeIanaTimeZone,
     DEFAULT_CLOCKS,
-    DEFAULT_MARKET_SYMBOLS,
 } from '../utils'
 import { useCitySearch } from './useCitySearch'
 import { widgetWeather, weatherLocation } from '../utils/weatherLocation'
@@ -85,13 +85,6 @@ export interface WidgetEditorResult {
     setMShowDisk: (v: boolean) => void
     mShowNet: boolean
     setMShowNet: (v: boolean) => void
-    // Markets
-    mkSymbols: string[]
-    setMkSymbols: React.Dispatch<React.SetStateAction<string[]>>
-    mkQueries: string[]
-    setMkQueries: React.Dispatch<React.SetStateAction<string[]>>
-    ensureFourMarketSymbols: (raw: string[]) => string[]
-    // Holidays
     hCountryCodes: string[]
     setHCountryCodes: (v: string[]) => void
     hCountryQuery: string
@@ -99,7 +92,6 @@ export interface WidgetEditorResult {
     // Timezones
     tzClocks: Array<{ city: string; timezone: string }>
     setTzClocks: React.Dispatch<React.SetStateAction<Array<{ city: string; timezone: string }>>>
-    resolveCityToTimezoneEn: (city: string) => Promise<{ city: string; timezone: string }>
     // Docker
     dRefreshSec: 5 | 10 | 30
     setDRefreshSec: (v: 5 | 10 | 30) => void
@@ -149,8 +141,6 @@ export function useWidgetEditor({
     const pickWCity = useCallback((city: string, option?: GeocodeResult) => setWLocation(weatherLocation(city, option)), [])
     const [cityQuery, setCityQuery] = useState('')
 
-    const [mkSymbols, setMkSymbols] = useState<string[]>([...DEFAULT_MARKET_SYMBOLS])
-    const [mkQueries, setMkQueries] = useState<string[]>([...DEFAULT_MARKET_SYMBOLS])
     const [hCountryCodes, setHCountryCodes] = useState<string[]>(['CN', 'US'])
     const [hCountryQuery, setHCountryQuery] = useState('')
 
@@ -160,10 +150,10 @@ export function useWidgetEditor({
     const [mShowMem, setMShowMem] = useState(true)
     const [mShowDisk, setMShowDisk] = useState(true)
     const [mShowNet, setMShowNet] = useState(true)
-    const [mRefreshSec, setMRefreshSec] = useState<1 | 5 | 10>(1)
+    const [mRefreshSec, setMRefreshSec] = useState<1 | 5 | 10>(5)
 
     // Docker
-    const [dRefreshSec, setDRefreshSec] = useState<5 | 10 | 30>(5)
+    const [dRefreshSec, setDRefreshSec] = useState<5 | 10 | 30>(10)
 
     // RSS
     const [rssFeeds, setRssFeeds] = useState<string[]>([])
@@ -175,26 +165,13 @@ export function useWidgetEditor({
     // ── refs ───────────────────────────────────────────────────────
     const widgetLastSavedDescRef = useRef<string | null>(null)
     const { schedule, flush, cancel, error: saveError } = usePendingSave()
-    const tzNormalizeSeqRef = useRef(0)
 
     // ── city search ───────────────────────────────────────────────
-    const citySearchLang = widgetKind === 'timezones' ? 'en' as const : lang
     const citySearch = useCitySearch({
         enabled: editDialogOpen && (widgetKind === 'weather' || widgetKind === 'timezones'),
         query: cityQuery,
-        lang: citySearchLang,
+        lang,
     })
-
-    // ── helpers ───────────────────────────────────────────────────
-    const resolveCityToTimezoneEn = useCallback(async (city: string) => {
-        const res = await apiGet<{ timezone: string; city?: string }>(
-            `/api/widgets/timezone?${new URLSearchParams({ city, lang: 'en' }).toString()}`,
-        )
-        return {
-            city: String(res.city || city).trim() || city,
-            timezone: String(res.timezone || '').trim(),
-        }
-    }, [])
 
     // ── handleFetchIcon (manual icon refresh in auto mode) ────────
     const handleFetchIcon = useCallback(async () => {
@@ -259,32 +236,10 @@ export function useWidgetEditor({
             if (widgetType === 'weather') {
                 const location = widgetWeather(cfg, widgetQueryFromUrl(item.url), { city: '' })
                 setWLocation(location)
-                setCityQuery(location.city)
+                setCityQuery('')
             }
             if (widgetType === 'timezones') {
-                const clocks = Array.isArray(cfg?.clocks) ? (cfg.clocks as unknown[]) : null
-                if (clocks && clocks.length === 4) {
-                    setTzClocks(
-                        clocks.map((c, i) => ({
-                            city:
-                                String(
-                                    (typeof c === 'object' && c !== null
-                                        ? (c as Record<string, unknown>).city
-                                        : undefined) ??
-                                    '',
-                                ).trim() || `City ${i + 1}`,
-                            timezone:
-                                String(
-                                    (typeof c === 'object' && c !== null
-                                        ? (c as Record<string, unknown>).timezone
-                                        : undefined) ??
-                                    '',
-                                ).trim() || 'UTC',
-                        })),
-                    )
-                } else {
-                    setTzClocks([...DEFAULT_CLOCKS])
-                }
+                setTzClocks(clocksFromCfg(cfg))
                 setCityQuery('')
             }
             if (widgetType === 'metrics') {
@@ -293,14 +248,7 @@ export function useWidgetEditor({
                 setMShowDisk(cfg?.showDisk !== false)
                 setMShowNet(cfg?.showNet !== false)
                 const rs = Number(cfg?.refreshSec)
-                setMRefreshSec(rs === 5 || rs === 10 ? rs : 1)
-            }
-            if (widgetType === 'markets') {
-                const symbols = Array.isArray(cfg?.symbols) ? (cfg?.symbols as unknown[]) : null
-                const next = ensureFourMarketSymbols(symbols || [])
-                setMkSymbols(next)
-                setMkQueries(next)
-                setCityQuery('')
+                setMRefreshSec(rs === 1 || rs === 10 ? rs : 5)
             }
             if (widgetType === 'holidays') {
                 setHCountryCodes(widgetCountries(cfg?.countries, item.url))
@@ -309,7 +257,7 @@ export function useWidgetEditor({
             }
             if (widgetType === 'docker') {
                 const rs = Number(cfg?.refreshSec)
-                setDRefreshSec(rs === 10 || rs === 30 ? rs as 10 | 30 : 5)
+                setDRefreshSec(rs === 5 || rs === 30 ? rs : 10)
             }
             if (widgetType === 'currency') {
                 const pairs = Array.isArray(cfg?.pairs) ? (cfg?.pairs as unknown[]).map((x) => String(x ?? '').trim()).filter(Boolean) : ['USD-CNY', 'EUR-CNY']
@@ -327,57 +275,6 @@ export function useWidgetEditor({
     }, [isAdmin, openEditDialog])
 
     // ── effects ───────────────────────────────────────────────────
-
-    const editItemId = editItem?.id
-
-    // Timezone city normalization on modal open
-    useEffect(() => {
-        if (!isAdmin) return
-        if (!editDialogOpen || widgetKind !== 'timezones') return
-
-        const seq = ++tzNormalizeSeqRef.current
-        const snapshot = tzClocks.slice(0, 4).map((c) => String(c.city || '').trim())
-
-        const run = async () => {
-            const resolved = await Promise.all(
-                tzClocks.slice(0, 4).map(async (c, idx) => {
-                    const fallbackCity = DEFAULT_CLOCKS[idx]?.city || `City ${idx + 1}`
-                    const fallbackTz = DEFAULT_CLOCKS[idx]?.timezone || 'UTC'
-                    const tz = String(c.timezone ?? '').trim() || fallbackTz
-                    const city = String(c.city ?? '').trim() || fallbackCity
-                    try {
-                        const r = await resolveCityToTimezoneEn(city)
-                        return {
-                            city: r.city,
-                            timezone: r.timezone || tz,
-                        }
-                    } catch {
-                        return {
-                            city,
-                            timezone: tz,
-                        }
-                    }
-                }),
-            )
-
-            if (tzNormalizeSeqRef.current !== seq) return
-            if (!editDialogOpen || widgetKind !== 'timezones') return
-            const stillSame = tzClocks.slice(0, 4).every((c, i) => String(c.city || '').trim() === snapshot[i])
-            if (!stillSame) return
-
-            setTzClocks((prev) => {
-                const next = prev.slice()
-                for (let i = 0; i < 4 && i < resolved.length; i++) {
-                    next[i] = { ...next[i], city: resolved[i].city, timezone: resolved[i].timezone }
-                }
-                return next
-            })
-        }
-
-        void run()
-        // Only run when modal opens or the item changes.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isAdmin, editDialogOpen, editItemId, widgetKind])
 
     const autoDescription = (() => {
         switch (widgetKind) {
@@ -412,15 +309,14 @@ export function useWidgetEditor({
         if (await flush()) closeEditDialog()
     }
 
-    // ── handleSaveWidget (weather / timezones / markets) ──────────
+    // ── handleSaveWidget (weather / timezones) ──────────
     const handleSaveWidget = useCallback(async () => {
         if (!editItem || !widgetKind) return
-        if (widgetKind !== 'weather' && widgetKind !== 'timezones' && widgetKind !== 'markets' && widgetKind !== 'rss' && widgetKind !== 'currency') return
+        if (widgetKind !== 'weather' && widgetKind !== 'timezones' && widgetKind !== 'rss' && widgetKind !== 'currency') return
 
         const snapshot = { ...editItem }
         const kind = widgetKind
         const locationSnapshot = { ...wLocation, city: wCity.trim() }
-        const symbolsSnapshot = [...mkSymbols]
         const clocksSnapshot = tzClocks.map((c) => ({ ...c }))
         const cPairsSnapshot = [...cPairs]
         const rssFeedsSnapshot = [...rssFeeds]
@@ -435,35 +331,18 @@ export function useWidgetEditor({
 
             if (kind === 'weather') {
                 description = JSON.stringify(locationSnapshot.city ? { ...locationSnapshot, followDefault: false } : { followDefault: true })
-            } else if (kind === 'markets') {
-                const symbols = ensureFourMarketSymbols(symbolsSnapshot)
-                description = JSON.stringify({ symbols })
             } else if (kind === 'timezones') {
-                const next = clocksSnapshot.slice(0, 4)
-                while (next.length < 4) next.push({ city: DEFAULT_CLOCKS[next.length]?.city || `City ${next.length + 1}`, timezone: '' })
-
-                const resolved = await Promise.all(
-                    next.map(async (c, idx) => {
-                        const fallbackCity = DEFAULT_CLOCKS[idx]?.city || `City ${idx + 1}`
-                        const fallbackTz = DEFAULT_CLOCKS[idx]?.timezone || 'UTC'
-                        const city = String(c.city ?? '').trim() || fallbackCity
-                        try {
-                            const res = await apiGet<{ timezone: string; city?: string }>(
-                                `/api/widgets/timezone?${new URLSearchParams({ city, lang: 'en' }).toString()}`,
-                            )
-                            return {
-                                city: String(res.city || city).trim() || city,
-                                timezone: String(res.timezone || '').trim() || fallbackTz,
-                            }
-                        } catch {
-                            return {
-                                city,
-                                timezone: String(c.timezone ?? '').trim() || fallbackTz,
-                            }
-                        }
-                    }),
-                )
-
+                const resolved = await Promise.all(clocksSnapshot.map(async (clock, index) => {
+                    const city = clock.city.trim()
+                    if (!city) return DEFAULT_CLOCKS[index]
+                    if (normalizeIanaTimeZone(clock.timezone, '')) return { city, timezone: clock.timezone }
+                    const params = new URLSearchParams({ city, lang })
+                    const result = await apiGet<{ city: string; timezone: string }>(`/api/widgets/timezone?${params}`)
+                    if (!normalizeIanaTimeZone(result.timezone, '')) {
+                        throw new Error(lang === 'zh' ? '无法确定城市时区' : 'City time zone unavailable')
+                    }
+                    return { city: result.city || city, timezone: result.timezone }
+                }))
                 description = JSON.stringify({ clocks: resolved })
             } else if (kind === 'currency') {
                 const pairs = cPairsSnapshot.map((p) => p.trim().toUpperCase()).filter(Boolean)
@@ -492,7 +371,7 @@ export function useWidgetEditor({
         } finally {
             setWidgetSaving(false)
         }
-    }, [editItem, widgetKind, wCity, wLocation, mkSymbols, tzClocks, cPairs, rssFeeds, rssSize, closeEditDialog, reload])
+    }, [editItem, widgetKind, lang, wCity, wLocation, tzClocks, cPairs, rssFeeds, rssSize, closeEditDialog, reload])
 
     // ── saveItem (form submit for non-widget or widget form) ──────
     const saveItem = useCallback(async (e: FormEvent) => {
@@ -515,34 +394,7 @@ export function useWidgetEditor({
                     city: wCity.trim(),
                 })
             } else if (widgetKind === 'timezones') {
-                const next = (Array.isArray(tzClocks) ? tzClocks : []).slice(0, 4)
-                while (next.length < 4) next.push({ city: DEFAULT_CLOCKS[next.length]?.city || `City ${next.length + 1}`, timezone: '' })
-
-                const resolved = await Promise.all(
-                    next.map(async (c, idx) => {
-                        const fallbackCity = DEFAULT_CLOCKS[idx]?.city || `City ${idx + 1}`
-                        const fallbackTz = DEFAULT_CLOCKS[idx]?.timezone || 'UTC'
-                        const city = String(c.city ?? '').trim() || fallbackCity
-                        try {
-                            const res = await apiGet<{ timezone: string; city?: string }>(
-                                `/api/widgets/timezone?${new URLSearchParams({ city, lang: 'en' }).toString()}`,
-                            )
-                            return {
-                                city: String(res.city || city).trim() || city,
-                                timezone: String(res.timezone || '').trim() || fallbackTz,
-                            }
-                        } catch {
-                            return {
-                                city,
-                                timezone: String(c.timezone ?? '').trim() || fallbackTz,
-                            }
-                        }
-                    }),
-                )
-
-                description = JSON.stringify({
-                    clocks: resolved.map((c) => ({ city: c.city, timezone: c.timezone })),
-                })
+                return handleSaveWidget()
             } else if (widgetKind === 'metrics') {
                 description = JSON.stringify({ showCpu: !!mShowCpu, showMem: !!mShowMem, showDisk: !!mShowDisk, showNet: !!mShowNet, refreshSec: mRefreshSec })
             }
@@ -595,7 +447,7 @@ export function useWidgetEditor({
         } catch (e2) {
             setEditErr(e2 instanceof Error ? e2.message : 'failed')
         }
-    }, [isAdmin, editItem, editName, editDesc, editUrl, editIconMode, editIconUrl, editLucideIcon, fetchedIconResult, widgetKind, wCity, wLocation, tzClocks, mShowCpu, mShowMem, mShowDisk, mShowNet, mRefreshSec, updateApp, closeEditDialog])
+    }, [isAdmin, editItem, editName, editDesc, editUrl, editIconMode, editIconUrl, editLucideIcon, fetchedIconResult, widgetKind, wCity, wLocation, handleSaveWidget, mShowCpu, mShowMem, mShowDisk, mShowNet, mRefreshSec, updateApp, closeEditDialog])
 
     // ── return ────────────────────────────────────────────────────
     return {
@@ -637,18 +489,12 @@ export function useWidgetEditor({
         setMShowDisk,
         mShowNet,
         setMShowNet,
-        mkSymbols,
-        setMkSymbols,
-        mkQueries,
-        setMkQueries,
-        ensureFourMarketSymbols,
         hCountryCodes,
         setHCountryCodes,
         hCountryQuery,
         setHCountryQuery,
         tzClocks,
         setTzClocks,
-        resolveCityToTimezoneEn,
         dRefreshSec,
         setDRefreshSec,
         rssFeeds,

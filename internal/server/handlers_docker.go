@@ -1,17 +1,27 @@
 package server
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/morezhou/hearth/internal/docker"
 	"github.com/morezhou/hearth/internal/store"
 )
 
 func (s *Server) handleGetDocker(w http.ResponseWriter, r *http.Request) {
-	resp := s.dockerClient.Collect(r.Context())
+	key := strconv.FormatUint(s.dockerGeneration.Load(), 10)
+	resp, _, err := s.dockerSnapshots.Load(r.Context(), key, func(ctx context.Context) (docker.Response, error) {
+		return s.dockerClient.Collect(ctx), nil
+	})
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "Docker snapshot unavailable")
+		return
+	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -79,6 +89,7 @@ func (s *Server) handleDockerAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.dockerGeneration.Add(1)
 	entry.Result = "ok"
 	s.recordAudit(entry)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})

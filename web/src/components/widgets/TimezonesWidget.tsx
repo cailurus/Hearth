@@ -4,7 +4,9 @@
 
 import { useMemo } from 'react'
 import { useNow } from '../../hooks/useNow'
-import { cityShort, ianaCityLabel, tzDeltaMeta } from '../../utils'
+import { cityShort, ianaCityLabel, clocksFromCfg } from '../../utils'
+import { useTranslation } from 'react-i18next'
+import { tzDeltaMeta } from '../../utils/worldClock'
 import type { WorldClockCity } from '../../utils'
 import { AppleClock } from './AppleClock'
 
@@ -13,84 +15,29 @@ interface TimezonesWidgetProps {
     clocks: WorldClockCity[]
 }
 
-// CSS for hiding scrollbar while keeping scroll functionality
-const scrollbarHideStyle = {
-    scrollbarWidth: 'none' as const,       /* Firefox */
-    msOverflowStyle: 'none' as const,      /* IE/Edge */
-    WebkitOverflowScrolling: 'touch' as const, /* Smooth scroll on iOS */
-}
-
 export function TimezonesWidget({ localTimezone, clocks }: TimezonesWidgetProps) {
-    const smoothNow = useNow(200)
-
-    // Prefer user-configured city name; fall back to timezone-derived label only if city is empty.
-    const labels = useMemo(() => {
-        return clocks.map((c) => {
-            const raw = String(c.city ?? '').trim()
-            const short = cityShort(raw)
-            if (short) return short
-            if (raw) return raw
-            // Fallback: extract city name from timezone (e.g., "Asia/Shanghai" → "Shanghai")
-            return ianaCityLabel(String(c.timezone ?? '').trim()) || 'City'
+    const now = useNow(1000)
+    const { t, i18n } = useTranslation('widgets')
+    const minute = Math.floor(now / 60000)
+    const cities = useMemo(() => {
+        const relative = new Intl.RelativeTimeFormat(i18n.language, { numeric: 'auto' })
+        return clocks.map(clock => {
+            const meta = tzDeltaMeta(minute * 60000, localTimezone, clock.timezone)
+            const label = cityShort(clock.city) || ianaCityLabel(clock.timezone)
+            return { ...clock, meta, label, day: meta ? relative.format(meta.day, 'day') : '' }
         })
-    }, [clocks])
+    }, [clocks, localTimezone, minute, i18n.language])
 
     return (
-        <div className="flex h-full w-full flex-col justify-start pt-1">
-            {/* 
-                Layout strategy:
-                - lg+ (1024px+): Grid with 4 columns, clocks centered
-                - Below lg: Horizontal scroll, each clock takes exactly 50% width so 2 fit perfectly
-            */}
-            
-            {/* Desktop/Large tablet: Grid layout */}
-            <div className="hidden lg:grid lg:grid-cols-4 lg:gap-4 lg:px-2">
-                {clocks.map((c, idx) => {
-                    const meta = tzDeltaMeta(smoothNow, localTimezone, c.timezone)
-                    return (
-                        <div 
-                            key={`${c.timezone}-${idx}`} 
-                            className="flex flex-col items-center text-center"
-                        >
-                            <AppleClock now={smoothNow} timezone={c.timezone} day={meta.isDay} />
-                            <div className="mt-2 min-w-0 max-w-full">
-                                <div className="truncate text-[12px] font-semibold leading-tight text-white/90">
-                                    {labels[idx] || cityShort(c.city) || c.city}
-                                </div>
-                                <div className="text-[11px] leading-tight text-white/60">{meta.dayLabel}</div>
-                                <div className="text-[11px] leading-tight text-white/60">{meta.offsetLabel}</div>
-                            </div>
-                        </div>
-                    )
-                })}
-            </div>
-
-            {/* Mobile/Small tablet: Horizontal scroll, 2 clocks visible at a time */}
-            <div 
-                className="lg:hidden overflow-x-auto snap-x snap-mandatory [&::-webkit-scrollbar]:hidden"
-                style={scrollbarHideStyle}
-            >
-                <div className="flex">
-                    {clocks.map((c, idx) => {
-                        const meta = tzDeltaMeta(smoothNow, localTimezone, c.timezone)
-                        return (
-                            <div 
-                                key={`${c.timezone}-${idx}`} 
-                                className="flex flex-col items-center text-center shrink-0 w-1/2 snap-start px-2"
-                            >
-                                <AppleClock now={smoothNow} timezone={c.timezone} day={meta.isDay} />
-                                <div className="mt-1.5 min-w-0 max-w-full">
-                                    <div className="truncate text-[11px] font-semibold leading-tight text-white/90">
-                                        {labels[idx] || cityShort(c.city) || c.city}
-                                    </div>
-                                    <div className="text-[10px] leading-tight text-white/60">{meta.dayLabel}</div>
-                                    <div className="text-[10px] leading-tight text-white/60">{meta.offsetLabel}</div>
-                                </div>
-                            </div>
-                        )
-                    })}
+        <div className="grid h-full grid-cols-4 gap-1 pt-1 text-center">
+            {cities.map(({ timezone, label, meta, day }, idx) => (
+                <div key={`${timezone}-${idx}`} className="flex min-w-0 flex-col items-center">
+                    {meta ? <AppleClock now={now} timezone={timezone} day={meta.isDay} /> : <span>—</span>}
+                    <div className="mt-2 w-full truncate text-xs font-semibold text-white/90" title={label}>{label}</div>
+                    <div className="text-[11px] capitalize text-white/70">{meta ? day : t('unavailable')}</div>
+                    <div className="text-[11px] tabular-nums text-white/70">{meta?.offsetLabel}</div>
                 </div>
-            </div>
+            ))}
         </div>
     )
 }
@@ -119,7 +66,7 @@ function TimezonesView({ cfg }: {
             return 'UTC'
         }
     })()
-    return <TimezonesWidget localTimezone={localTimezone} clocks={cfg.clocks} />
+    return <TimezonesWidget localTimezone={localTimezone} clocks={clocksFromCfg(cfg)} />
 }
 
 export const timezonesWidget = defineWidget<TimezonesConfig, null, 'timezones'>({
