@@ -36,24 +36,25 @@ export function WidgetStatusFooter({ data, error, loading, refreshing, refresh, 
     if (!updated && !sources.length && !labels.length && !refresh) return null
 
     return (
-        <div className={`mt-1.5 flex min-w-0 shrink-0 items-center gap-2 text-[11px] leading-tight text-white/75 ${className}`}>
+        <div className={`widget-footer flex min-w-0 shrink-0 items-center gap-2 text-xs leading-tight text-white/75 ${className}`}>
             <div className="min-w-0 flex-1">
                 {updated || sources.length ? (
-                    <div className="flex min-w-0 items-center gap-1 overflow-hidden">
+                    <div className="source-row flex min-w-0 items-center gap-1 overflow-hidden">
                         {updated ? (
                             <time className="truncate" dateTime={date!.toISOString()} title={date!.toLocaleString()}>
-                                {t('widgets:lastUpdated', { time: updated })}
+                                <span className="long-time">{t('widgets:lastUpdated', { time: updated })}</span>
+                                <span className="short-time hidden">{date!.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</span>
                             </time>
                         ) : null}
-                        {updated && sources.length ? <span aria-hidden="true">·</span> : null}
+                        {updated && sources.length ? <span className="time-separator" aria-hidden="true">·</span> : null}
                         {sources.map(({ source, sourceUrl }) => (
                             sourceUrl ? (
-                                <a className="truncate underline decoration-white/30 underline-offset-2 hover:text-white/80 focus-visible:text-white"
+                                <a className="source-name truncate underline decoration-white/30 underline-offset-2 hover:text-white/80 focus-visible:text-white"
                                     key={source} href={sourceUrl} target="_blank" rel="noopener noreferrer"
                                     title={t('widgets:dataSource', { source })}>
                                     {source}
                                 </a>
-                            ) : <span key={source} className="truncate" title={t('widgets:dataSource', { source })}>{source}</span>
+                            ) : <span key={source} className="source-name truncate" title={t('widgets:dataSource', { source })}>{source}</span>
                         ))}
                     </div>
                 ) : null}
@@ -66,8 +67,8 @@ export function WidgetStatusFooter({ data, error, loading, refreshing, refresh, 
                     className="flex shrink-0 items-center gap-1 rounded p-1 text-white/65 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/70 disabled:opacity-40"
                     aria-label={t(retry ? 'common:retry' : 'widgets:refreshData')}
                     title={t(retry ? 'common:retry' : 'widgets:refreshData')}>
-                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                    {retry ? <span>{t('common:retry')}</span> : null}
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    {retry ? <span className="retry-label">{t('common:retry')}</span> : null}
                 </button>
             ) : null}
         </div>

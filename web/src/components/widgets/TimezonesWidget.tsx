@@ -9,14 +9,16 @@ import { useTranslation } from 'react-i18next'
 import { tzDeltaMeta } from '../../utils/worldClock'
 import type { WorldClockCity } from '../../utils'
 import { AppleClock } from './AppleClock'
+import type { WidgetSize } from '../../widgets/layout'
 
 interface TimezonesWidgetProps {
     localTimezone: string
     clocks: WorldClockCity[]
+    compact?: boolean
 }
 
-export function TimezonesWidget({ localTimezone, clocks }: TimezonesWidgetProps) {
-    const now = useNow(1000)
+export function TimezonesWidget({ localTimezone, clocks, compact }: TimezonesWidgetProps) {
+    const now = useNow(compact ? 60000 : 1000)
     const { t, i18n } = useTranslation('widgets')
     const minute = Math.floor(now / 60000)
     const cities = useMemo(() => {
@@ -29,13 +31,17 @@ export function TimezonesWidget({ localTimezone, clocks }: TimezonesWidgetProps)
     }, [clocks, localTimezone, minute, i18n.language])
 
     return (
-        <div className="grid h-full grid-cols-4 gap-1 pt-1 text-center">
+        <div className="world-clocks tabular-nums">
             {cities.map(({ timezone, label, meta, day }, idx) => (
-                <div key={`${timezone}-${idx}`} className="flex min-w-0 flex-col items-center">
-                    {meta ? <AppleClock now={now} timezone={timezone} day={meta.isDay} /> : <span>—</span>}
-                    <div className="mt-2 w-full truncate text-xs font-semibold text-white/90" title={label}>{label}</div>
-                    <div className="text-[11px] capitalize text-white/70">{meta ? day : t('unavailable')}</div>
-                    <div className="text-[11px] tabular-nums text-white/70">{meta?.offsetLabel}</div>
+                <div key={`${timezone}-${idx}`} className="city-clock" title={`${label} · ${day} ${meta?.offsetLabel ?? ''}`}>
+                    {!compact && meta && <AppleClock now={now} timezone={timezone} day={meta.isDay} />}
+                    <div className="clock-details">
+                        <div className="clock-label truncate">{label}</div>
+                        <div className="clock-time">{meta?.time ?? '—'}</div>
+                        <div className="clock-offset text-white/75">
+                            <span>{meta ? day : t('unavailable')}</span> <span>{meta?.offsetLabel}</span>
+                        </div>
+                    </div>
                 </div>
             ))}
         </div>
@@ -48,6 +54,7 @@ import { defineWidget } from '../../widgets/types'
 
 export interface TimezonesConfig {
     clocks: WorldClockCity[]
+    size?: WidgetSize
 }
 
 const TIMEZONES_DEFAULT_CONFIG: TimezonesConfig = { clocks: [] }
@@ -66,7 +73,7 @@ function TimezonesView({ cfg }: {
             return 'UTC'
         }
     })()
-    return <TimezonesWidget localTimezone={localTimezone} clocks={clocksFromCfg(cfg)} />
+    return <TimezonesWidget localTimezone={localTimezone} clocks={clocksFromCfg(cfg)} compact={cfg.size === 'small'} />
 }
 
 export const timezonesWidget = defineWidget<TimezonesConfig, null, 'timezones'>({

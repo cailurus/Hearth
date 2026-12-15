@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { tzDeltaMeta } from '../src/utils/worldClock.ts'
+import { defaultWidgetSizes, widgetSizeFor, widgetSizes } from '../src/widgets/layout.ts'
 import { weatherCodeLabel } from '../src/utils/weather.ts'
 import { getNearestSolarTerm } from '../src/utils/solarTerms.ts'
 import { getWidgetStatus } from '../src/utils/widgetStatus.ts'
@@ -41,7 +42,16 @@ assert.deepEqual(Object.fromEntries(weatherQuery(selected, 'en')), {
 })
 assert.deepEqual(Object.fromEntries(weatherQuery({ city: ' Shanghai ' }, 'zh')), { city: 'Shanghai', lang: 'zh' })
 assert.deepEqual(Object.fromEntries(weatherQuery({ city: 'Paris', lat: 48.8 }, 'en')), { city: 'Paris', lang: 'en' })
+for (const [kind, defaultSize] of Object.entries(defaultWidgetSizes)) {
+    assert.equal(widgetSizeFor(kind, undefined), defaultSize)
+    assert.equal(widgetSizeFor(kind, 'invalid'), defaultSize)
+    for (const size of Object.keys(widgetSizes)) assert.equal(widgetSizeFor(kind, size), size)
+}
+assert.equal(widgetSizeFor('rss', 'tall'), 'large')
+assert.equal(widgetSizeFor('rss', 'normal'), 'wide')
 const winter = Date.UTC(2027, 0, 1, 0, 0)
+assert.equal(tzDeltaMeta(winter, 'UTC', 'Asia/Kathmandu').time, '05:45')
+assert.equal(tzDeltaMeta(winter, 'Asia/Shanghai', 'America/New_York').time, '19:00')
 assert.equal(ymdKey(new Date(winter), 'Asia/Shanghai'), '2027-01-01')
 assert.equal(ymdKey(new Date(winter), 'America/New_York'), '2026-12-31')
 assert.equal(tzDeltaMeta(winter, 'Asia/Shanghai', 'Asia/Kolkata').offsetLabel, '−02:30')

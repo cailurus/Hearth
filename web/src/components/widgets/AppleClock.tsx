@@ -26,9 +26,7 @@ export function AppleClock({ now, timezone, day }: AppleClockProps) {
     const minuteAngle = (mm + ss / 60) * 6
     const secondAngle = (ss + msFrac) * 6
 
-    // Keep it consistent with the overall dark UI: day is just slightly brighter.
-    const bg = day ? 'bg-white/10' : 'bg-black/70'
-    const fg = 'text-white'
+    const dial = day ? 'bg-stone-50 text-neutral-950' : 'bg-neutral-950 text-white'
 
     const numbers: Array<{ n: number; x: number; y: number; big?: boolean }> = [
         { n: 12, x: 50, y: 13, big: true },
@@ -46,7 +44,7 @@ export function AppleClock({ now, timezone, day }: AppleClockProps) {
     ]
 
     return (
-        <div className={`aspect-square w-full max-w-[72px] rounded-full ${bg} ${fg} shadow-sm shadow-black/30 ring-1 ${day ? 'ring-white/10' : 'ring-white/5'}`}>
+        <div className={`clock-face aspect-square rounded-full ${dial}`}>
             <svg viewBox="0 0 100 100" className="h-full w-full" aria-hidden="true">
                 {numbers.map(({ n, x, y, big }) => (
                     <text
@@ -55,8 +53,8 @@ export function AppleClock({ now, timezone, day }: AppleClockProps) {
                         y={y}
                         textAnchor="middle"
                         dominantBaseline="middle"
-                        className={`fill-current ${big ? 'text-white' : 'text-white/70'}`}
-                        style={{ fontSize: big ? 10 : 8, fontWeight: big ? 600 : 400 }}
+                        className="fill-current"
+                        style={{ fontSize: big ? 12 : 10, fontWeight: big ? 650 : 500 }}
                     >
                         {n}
                     </text>
@@ -64,21 +62,21 @@ export function AppleClock({ now, timezone, day }: AppleClockProps) {
 
                 {/* Hour hand */}
                 <g transform={`rotate(${hourAngle} 50 50)`}>
-                    <line x1="50" y1="50" x2="50" y2="28" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="text-white" />
+                    <line x1="50" y1="50" x2="50" y2="28" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
                 </g>
 
                 {/* Minute hand */}
                 <g transform={`rotate(${minuteAngle} 50 50)`}>
-                    <line x1="50" y1="50" x2="50" y2="20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="text-white/90" />
+                    <line x1="50" y1="50" x2="50" y2="20" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
                 </g>
 
                 {/* Second hand */}
                 <g transform={`rotate(${secondAngle} 50 50)`}>
-                    <line x1="50" y1="55" x2="50" y2="18" stroke="currentColor" strokeWidth="1" strokeLinecap="round" className="text-red-400" />
+                    <line x1="50" y1="58" x2="50" y2="6" stroke="#f59b32" strokeWidth="1.5" strokeLinecap="round" />
                 </g>
 
                 {/* Center dot */}
-                <circle cx="50" cy="50" r="3" fill="currentColor" className="text-white" />
+                <circle cx="50" cy="50" r="3" fill="#f59b32" />
             </svg>
         </div>
     )

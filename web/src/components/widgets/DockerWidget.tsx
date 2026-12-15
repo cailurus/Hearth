@@ -29,7 +29,7 @@ export function DockerWidget({ data, error, isAdmin }: DockerWidgetProps) {
         return (
             <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
                 <div className="text-xs text-white/50">{t('dockerNotAvailable')}</div>
-                <div className="text-[10px] text-white/30">{t('dockerMountHint')}</div>
+                <div className="text-xs text-white/75">{t('dockerMountHint')}</div>
             </div>
         )
     }
@@ -43,38 +43,45 @@ export function DockerWidget({ data, error, isAdmin }: DockerWidgetProps) {
     return (
         <>
             <div
-                className="flex h-full cursor-pointer flex-col"
+                className="docker-summary flex h-full cursor-pointer flex-col tabular-nums"
+                role="button" tabIndex={0} aria-label={t('dockerDetails')}
+                onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        setDetailOpen(true)
+                    }
+                }}
                 onClick={() => setDetailOpen(true)}
             >
                 {/* Top: container counts */}
-                <div className="flex items-center gap-3 text-[11px] sm:text-xs shrink-0">
+                <div className="docker-counts flex flex-wrap items-center gap-x-3 shrink-0">
                     <span className="flex items-center gap-1">
                         <span className="inline-block h-2 w-2 rounded-full bg-green-400" />
-                        <span className="text-white/80">{running} {t('dockerRunning')}</span>
+                        <span><strong>{running}</strong> {t('dockerRunning')}</span>
                     </span>
                     {stopped > 0 && (
                         <span className="flex items-center gap-1">
                             <span className="inline-block h-2 w-2 rounded-full bg-gray-400" />
-                            <span className="text-white/80">{stopped} {t('dockerStopped')}</span>
+                            <span className="text-white/80"><strong>{stopped}</strong> {t('dockerStopped')}</span>
                         </span>
                     )}
                 </div>
 
                 {/* Middle: container list (scrollable) */}
-                <div className="flex-1 min-h-0 overflow-y-auto mt-2 mb-2 space-y-0.5 scrollbar-thin">
+                <div className="docker-list flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                     {sortedRunning.map((c: DockerContainer) => (
-                        <div key={c.id} className="flex items-center justify-between text-[10px] sm:text-[11px] text-white/70">
+                        <div key={c.id} className="flex items-center justify-between text-white/90">
                             <div className="flex items-center gap-1.5 min-w-0">
                                 <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-green-400/70" />
                                 <span className="truncate">{c.name}</span>
                             </div>
-                            <span className="tabular-nums shrink-0 ml-2 text-white/50">{c.statsAvailable === false ? "—" : `${c.cpuPercent.toFixed(1)}%`}</span>
+                            <span className="shrink-0 ml-2 text-white/80">{c.statsAvailable === false ? '—' : `${c.cpuPercent.toFixed(1)}%`}</span>
                         </div>
                     ))}
                     {data.containers
                         .filter((c: DockerContainer) => c.status !== 'running')
                         .map((c: DockerContainer) => (
-                            <div key={c.id} className="flex items-center justify-between text-[10px] sm:text-[11px] text-white/40">
+                            <div key={c.id} className="flex items-center justify-between text-white/70">
                                 <div className="flex items-center gap-1.5 min-w-0">
                                     <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-gray-500/50" />
                                     <span className="truncate">{c.name}</span>
@@ -85,7 +92,7 @@ export function DockerWidget({ data, error, isAdmin }: DockerWidgetProps) {
                 </div>
 
                 {/* Bottom: resource summary */}
-                <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 shrink-0 border-t border-white/5 pt-1.5">
+                <div className="docker-resources flex flex-wrap items-center justify-between text-white/75 shrink-0">
                     <span>CPU <span className="tabular-nums text-white/80">{data.statsIncomplete ? "—" : `${data.totalCpu.toFixed(1)}%`}</span></span>
                     <span>MEM <span className="tabular-nums text-white/80">{data.statsIncomplete ? "—" : formatGiB(data.totalMemUsed)}</span></span>
                 </div>

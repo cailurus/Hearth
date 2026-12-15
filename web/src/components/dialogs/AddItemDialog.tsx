@@ -10,6 +10,7 @@ import { IconPicker, LucideIconDisplay } from '../ui/IconPicker'
 import { CityPicker } from '../pickers/CityPicker'
 import { useCitySearch } from '../../hooks/useCitySearch'
 import { weatherLocation } from '../../utils/weatherLocation'
+import { defaultWidgetSizes, widgetSizes } from '../../widgets/layout'
 
 interface AddItemDialogProps {
     open: boolean
@@ -308,11 +309,13 @@ export function AddItemDialog({
                                 }
                             }}
                             disabled={loading}
-                            className="h-10 rounded-lg border border-white/10 bg-black/40 px-2 text-xs hover:bg-black/30 disabled:opacity-50"
+                            className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl bg-white/[0.08] p-2 text-sm hover:bg-white/15 disabled:opacity-50"
                         >
-                            <div className="flex h-full w-full items-center justify-center text-center leading-tight">
-                                {t(WIDGET_LABEL_KEYS[kind] as never)}
-                            </div>
+                            <span className="leading-tight">{t(WIDGET_LABEL_KEYS[kind] as never)}</span>
+                            <span className="flex items-center gap-1.5 text-xs text-white/75">
+                                <span aria-hidden="true" className="widget-size-preview" data-size={defaultWidgetSizes[kind]} />
+                                {widgetSizes[defaultWidgetSizes[kind]]}
+                            </span>
                         </button>
                     ))}
                 </div>

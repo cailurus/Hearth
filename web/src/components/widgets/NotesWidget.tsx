@@ -96,14 +96,14 @@ export function NotesWidget({ isAdmin }: NotesWidgetProps) {
 
     return (
         <>
-            <div className="flex h-full flex-col">
+            <div className="note-list flex h-full flex-col">
                 {isAdmin ? (
-                    <div className="flex items-center justify-end shrink-0 mb-1.5">
+                    <div className="order-last flex shrink-0">
                         <button
                             onClick={() => { setSelectedNote(null); setModalOpen(true) }}
-                            className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-white/80 hover:bg-white/20"
+                            className="flex min-h-8 items-center gap-1 text-sm font-medium text-amber-200 hover:text-white"
                         >
-                            +
+                            <span aria-hidden="true">＋</span>{t('widgets:add')}
                         </button>
                     </div>
                 ) : null}
@@ -120,10 +120,9 @@ export function NotesWidget({ isAdmin }: NotesWidgetProps) {
                             <button
                                 key={note.id}
                                 onClick={() => { setSelectedNote(note); setModalOpen(true) }}
-                                className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-[11px] text-white/70 hover:bg-white/5 transition-colors"
+                                className="note-line flex w-full items-center justify-between gap-2 text-left text-white/90 hover:text-white"
                             >
                                 <div className="flex items-center gap-1.5 min-w-0">
-                                    <span className="inline-block h-1 w-1 shrink-0 rounded-full bg-white/30" />
                                     <span className="truncate">{note.title}</span>
                                 </div>
                                 <span className="shrink-0 text-[11px] text-white/70">{timeAgo(note.updatedAt, lang)}</span>

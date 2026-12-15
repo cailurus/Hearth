@@ -1,5 +1,8 @@
 # Lessons Learned
 
+## Widget layout — review the entire row
+- A calendar with wrapped dates stretched its clock neighbor. Check occupied space as well as overflow with mixed widgets and real content. Size the grid independently of content and adapt each widget to its allocation.
+
 ## Icon Resolver — Test Assumptions Before Coding
 - **Mistake 1**: Assumed the HTML had no icon tags (SPA). Reality: Nuxt SSR *does* render `<link rel="icon">` in server HTML, but they all pointed to the same logo image.
 - **Mistake 2**: Assumed Google favicon service would return the correct icon. Reality: Google also returned the 240x120 logo, not the 64x64 tab favicon.

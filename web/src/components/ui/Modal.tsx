@@ -77,7 +77,7 @@ export function Modal({
             const focusables = getFocusableElements(panelRef.current)
             // Prefer the first non-close-button focusable; fall back to anything.
             const firstNonClose = focusables.find(
-                (el) => el.getAttribute('aria-label') !== 'close'
+                (el) => el.getAttribute('aria-label') !== 'close' && !el.matches('input[type="radio"]:not(:checked)')
             )
             ;(firstNonClose ?? focusables[0])?.focus()
         })
