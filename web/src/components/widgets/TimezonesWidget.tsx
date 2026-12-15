@@ -38,7 +38,7 @@ export function TimezonesWidget({ localTimezone, clocks, compact }: TimezonesWid
                     <div className="clock-details">
                         <div className="clock-label truncate">{label}</div>
                         <div className="clock-time">{meta?.time ?? '—'}</div>
-                        <div className="clock-offset text-white/75">
+                        <div className="clock-offset dashboard-secondary">
                             <span>{meta ? day : t('unavailable')}</span> <span>{meta?.offsetLabel}</span>
                         </div>
                     </div>

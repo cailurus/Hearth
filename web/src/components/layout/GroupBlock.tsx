@@ -114,12 +114,12 @@ function GroupBlockImpl({
                             if (e.key === 'Enter') commitRename()
                             if (e.key === 'Escape') setRenaming(false)
                         }}
-                        className="rounded bg-white/10 px-2 py-0.5 text-base font-semibold text-white/80 outline-none focus:ring-1 focus:ring-white/30"
+                        className="rounded bg-white/10 px-2 py-0.5 dashboard-heading outline-none focus:ring-1 focus:ring-white/30"
                         autoFocus
                     />
                 ) : (
                     <h2
-                        className={`text-base font-semibold text-white/80 ${isAdmin && groupId ? 'cursor-pointer hover:text-white/90' : ''}`}
+                        className={`dashboard-heading ${isAdmin && groupId ? 'cursor-pointer hover:underline' : ''}`}
                         onDoubleClick={startRename}
                     >
                         {name}
@@ -160,7 +160,7 @@ function GroupBlockImpl({
                 }
             >
                 {items.length === 0 ? (
-                    <div className="col-span-full rounded-2xl bg-black/25 p-3 text-sm text-white/50">{t('widgets:noItems')}</div>
+                    <div className="dashboard-panel col-span-full rounded-2xl p-3 text-sm dashboard-secondary">{t('widgets:noItems')}</div>
                 ) : (
                     items.map((a) => {
                         const widget = widgetKindFromUrl(a.url)
@@ -176,7 +176,7 @@ function GroupBlockImpl({
                                 <div
                                     key={a.id}
                                     data-widget={widget} data-size={size}
-                                    className={`widget-card group/card relative flex flex-col overflow-hidden ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-30' : isDropTarget ? 'ring-2 ring-white/70' : ''}`}
+                                    className={`dashboard-panel widget-card group/card relative flex flex-col overflow-hidden rounded-2xl text-sm ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-30' : isDropTarget ? 'ring-2 ring-white/70' : ''}`}
                                     draggable={isAdmin}
                                     onDragStart={(e) => {
                                         if (!isAdmin) return
@@ -261,7 +261,7 @@ function GroupBlockImpl({
                                             </button>
                                         </div>
                                     ) : null}
-                                    <div className="widget-title truncate font-semibold">
+                                    <div className="widget-title truncate font-medium">
                                         {WIDGET_LABEL_KEYS[widget] ? t(WIDGET_LABEL_KEYS[widget] as never) : widget}
                                     </div>
                                     <div className="widget-body min-h-0 min-w-0 flex-1 overflow-auto scrollbar-thin">
@@ -391,7 +391,7 @@ function GroupBlockImpl({
                                     target="_blank"
                                     rel="noreferrer"
                                     draggable={false}
-                                    className={`group block rounded-2xl bg-black/30 backdrop-blur-md p-3 transition-all duration-200 ease-out hover:bg-black/35 hover:shadow-lg hover:shadow-black/10 ${isDropTarget ? 'ring-2 ring-white/30 scale-[1.02]' : ''}`}
+                                    className={`dashboard-panel group block rounded-2xl p-3 transition-all duration-200 ease-out hover:bg-black/35 hover:shadow-lg hover:shadow-black/10 ${isDropTarget ? 'ring-2 ring-white/30 scale-[1.02]' : ''}`}
                                 >
                                     <div className="flex items-center gap-3">
                                         <div className="relative">
@@ -410,9 +410,9 @@ function GroupBlockImpl({
                                         <div className="min-w-0">
                                             <div className="truncate text-sm font-medium text-white">{a.name}</div>
                                             {a.description ? (
-                                                <div className="mt-1 line-clamp-2 text-xs text-white/70">{a.description}</div>
+                                                <div className="mt-1 line-clamp-2 text-xs dashboard-secondary">{a.description}</div>
                                             ) : (
-                                                <div className="truncate text-xs text-white/60">{a.url}</div>
+                                                <div className="truncate text-xs dashboard-secondary">{a.url}</div>
                                             )}
                                         </div>
                                     </div>

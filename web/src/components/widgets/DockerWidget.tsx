@@ -19,17 +19,17 @@ export function DockerWidget({ data, error, isAdmin }: DockerWidgetProps) {
 
     if (!data) {
         const msg = String(error || '').trim()
-        if (msg) return <div className="flex h-full items-center justify-center text-xs text-white/50">{msg}</div>
+        if (msg) return <div className="flex h-full items-center justify-center text-xs dashboard-secondary">{msg}</div>
         return <div className="flex h-full items-center justify-center"><Spinner size="sm" className="border-white/40" /></div>
     }
 
-    if (data.error) return <div className="text-xs text-white/70">{t("unavailable")}</div>
+    if (data.error) return <div className="text-xs dashboard-secondary">{t("unavailable")}</div>
 
     if (!data.available) {
         return (
             <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
-                <div className="text-xs text-white/50">{t('dockerNotAvailable')}</div>
-                <div className="text-xs text-white/75">{t('dockerMountHint')}</div>
+                <div className="text-xs dashboard-secondary">{t('dockerNotAvailable')}</div>
+                <div className="text-xs dashboard-secondary">{t('dockerMountHint')}</div>
             </div>
         )
     }
@@ -81,7 +81,7 @@ export function DockerWidget({ data, error, isAdmin }: DockerWidgetProps) {
                     {data.containers
                         .filter((c: DockerContainer) => c.status !== 'running')
                         .map((c: DockerContainer) => (
-                            <div key={c.id} className="flex items-center justify-between text-white/70">
+                            <div key={c.id} className="flex items-center justify-between dashboard-secondary">
                                 <div className="flex items-center gap-1.5 min-w-0">
                                     <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-gray-500/50" />
                                     <span className="truncate">{c.name}</span>
@@ -92,7 +92,7 @@ export function DockerWidget({ data, error, isAdmin }: DockerWidgetProps) {
                 </div>
 
                 {/* Bottom: resource summary */}
-                <div className="docker-resources flex flex-wrap items-center justify-between text-white/75 shrink-0">
+                <div className="docker-resources flex flex-wrap items-center justify-between dashboard-secondary shrink-0">
                     <span>CPU <span className="tabular-nums text-white/80">{data.statsIncomplete ? "—" : `${data.totalCpu.toFixed(1)}%`}</span></span>
                     <span>MEM <span className="tabular-nums text-white/80">{data.statsIncomplete ? "—" : formatGiB(data.totalMemUsed)}</span></span>
                 </div>

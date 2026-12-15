@@ -36,7 +36,7 @@ export function WidgetStatusFooter({ data, error, loading, refreshing, refresh, 
     if (!updated && !sources.length && !labels.length && !refresh) return null
 
     return (
-        <div className={`widget-footer flex min-w-0 shrink-0 items-center gap-2 text-xs leading-tight text-white/75 ${className}`}>
+        <div className={`widget-footer flex min-w-0 shrink-0 items-center gap-2 text-xs leading-tight dashboard-secondary ${className}`}>
             <div className="min-w-0 flex-1">
                 {updated || sources.length ? (
                     <div className="source-row flex min-w-0 items-center gap-1 overflow-hidden">
@@ -64,7 +64,7 @@ export function WidgetStatusFooter({ data, error, loading, refreshing, refresh, 
             </div>
             {refresh ? (
                 <button type="button" disabled={busy} onClick={(event) => { event.stopPropagation(); refresh() }}
-                    className="flex shrink-0 items-center gap-1 rounded p-1 text-white/65 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/70 disabled:opacity-40"
+                    className="flex shrink-0 items-center gap-1 rounded p-1 dashboard-secondary hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/70 disabled:opacity-40"
                     aria-label={t(retry ? 'common:retry' : 'widgets:refreshData')}
                     title={t(retry ? 'common:retry' : 'widgets:refreshData')}>
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />

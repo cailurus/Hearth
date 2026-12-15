@@ -110,9 +110,9 @@ export function NotesWidget({ isAdmin }: NotesWidgetProps) {
 
                 <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin space-y-0.5">
                     {failed ? (
-                        <button className="text-xs text-white/70" onClick={fetchNotes}>{t('widgets:requestFailed')} ↻</button>
+                        <button className="text-xs dashboard-secondary" onClick={fetchNotes}>{t('widgets:requestFailed')} ↻</button>
                     ) : notes.length === 0 ? (
-                        <div className="flex h-full items-center justify-center text-xs text-white/40">
+                        <div className="flex h-full items-center justify-center text-xs dashboard-secondary">
                             {t('widgets:noItems')}
                         </div>
                     ) : (
@@ -125,7 +125,7 @@ export function NotesWidget({ isAdmin }: NotesWidgetProps) {
                                 <div className="flex items-center gap-1.5 min-w-0">
                                     <span className="truncate">{note.title}</span>
                                 </div>
-                                <span className="shrink-0 text-[11px] text-white/70">{timeAgo(note.updatedAt, lang)}</span>
+                                <span className="shrink-0 text-[11px] dashboard-secondary">{timeAgo(note.updatedAt, lang)}</span>
                             </button>
                         ))
                     )}

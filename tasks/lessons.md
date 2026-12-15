@@ -1,5 +1,8 @@
 # Lessons Learned
 
+## Dashboard typography and surfaces
+- Compare widgets with personal app links in the same viewport and on the same wallpaper. Use the link title as the type reference, share the panel treatment, and reserve larger type for primary readings. Check bright backgrounds and compact cards in both languages.
+
 ## Dashboard screenshots
 - When the default layout changes, check the English and Chinese README previews alongside the live UI. Use example services and keep deployment instructions within easy reach.
 

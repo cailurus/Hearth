@@ -506,7 +506,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                                                 : ''
                                             }`}
                                     >
-                                        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+                                        <h1 className="text-xl font-medium tracking-tight sm:text-2xl">{title}</h1>
                                         {settings?.greeting?.enabled !== false ? (
                                             <Greeting now={now} username={me?.username} lang={lang} quote={quote}
                                                 quoteError={quoteState.lang === lang ? quoteState.error : null}

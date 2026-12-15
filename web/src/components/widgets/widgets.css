@@ -18,10 +18,7 @@
     grid-row: span 2;
     min-width: 0;
     min-height: 0;
-    padding: clamp(12px, calc(var(--cell) * 0.078), 24px);
-    border-radius: clamp(20px, calc(var(--cell) * 0.118), 32px);
-    background: rgb(14 19 25 / 76%);
-    color: #fff;
+    padding: clamp(12px, calc(var(--cell) * 0.07), 18px);
 }
 .widget-card[data-size="wide"], .widget-card[data-size="large"] { grid-column: span 2; }
 .widget-card[data-size="large"] { grid-row: span 4; }
@@ -31,14 +28,10 @@
 .widget-card :focus-visible { outline: 2px solid white; outline-offset: -2px; border-radius: 5px; }
 .widget-title {
     flex: none;
-    font-size: clamp(14px, 8.4cqh, 19px);
-    line-height: 1.28;
-    letter-spacing: -0.01em;
-    margin-bottom: clamp(5px, 4cqh, 14px);
+    margin-bottom: clamp(5px, 4cqh, 12px);
 }
 .widget-actions { right: 3%; top: 8px; }
-.widget-actions button { padding: 7px; background: #252b32; }
-.widget-actions button:hover { background: #40464e; }
+.widget-actions button { padding: 7px; }
 .widget-footer { margin: 4px 0 -4px; min-height: 22px; }
 .widget-footer button { margin-right: -4px; min-height: 26px; min-width: 26px; justify-content: center; }
 .widget-body { overscroll-behavior-inline: contain; }
@@ -56,9 +49,6 @@
     .widget-card:has(.widget-actions) .widget-title { padding-right: 52px; }
     .widget-region > div:first-child button { visibility: visible; }
 }
-@media (prefers-reduced-transparency: reduce) {
-    .widget-card { background: #171b21; }
-}
 @media (forced-colors: active) {
     .widget-card, .widget-size-preview { outline: 1px solid CanvasText; }
     .widget-size-preview { forced-color-adjust: auto; }
@@ -66,7 +56,6 @@
 }
 @container card (max-height: 170px) {
     .widget-footer { font-size: 11px; margin: 1px 0 -5px; }
-    .widget-title { font-size: 14px; }
 }
 @container card (max-width: 300px) {
     .widget-footer .retry-label, .widget-footer .long-time, .widget-footer .time-separator { display: none; }
@@ -95,9 +84,9 @@
 .city-clock { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: clamp(4px, 4cqh, 12px); }
 .clock-face { width: min(21cqw, 44cqh); }
 .clock-details { width: 100%; min-width: 0; line-height: 1.22; }
-.clock-label { font-size: clamp(13px, 3.3cqw, 18px); font-weight: 500; }
-.clock-time { font-size: clamp(17px, 5.5cqw, 32px); font-weight: 550; letter-spacing: -0.03em; }
-.clock-offset { font-size: clamp(11px, 2.6cqw, 14px); }
+.clock-label { font-size: clamp(13px, 3.8cqw, 14px); }
+.clock-time { font-size: clamp(16px, 4.6cqw, 22px); font-weight: 400; letter-spacing: -0.02em; line-height: 1.35; }
+.clock-offset { font-size: clamp(11px, 3cqw, 12px); }
 .clock-offset span { display: inline-block; }
 .widget-card[data-size="large"] .world-clocks { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 2cqh; }
 .widget-card[data-size="large"] .clock-face { width: clamp(54px, calc(38cqh - 54px), 27cqh); }
@@ -132,9 +121,9 @@
     padding-block: 5px;
     scroll-snap-align: start;
 }
-.feed-title { font-weight: 500; font-size: clamp(14px, 3.4cqw, 18px); line-height: 1.35; overflow-wrap: anywhere; }
+.feed-title { overflow-wrap: anywhere; }
 .feed-story:hover .feed-title { text-decoration: underline; text-underline-offset: 3px; }
-.feed-byline { font-size: clamp(11px, 2.6cqw, 13px); line-height: 1.25; }
+.feed-byline { font-size: 12px; line-height: 1.25; }
 .widget-card[data-size="large"] .feed-story { min-height: 20%; }
 .widget-card[data-size="small"] .feed-story { min-height: 50%; }
 @container card (aspect-ratio > 1.5) {
@@ -158,29 +147,28 @@
     align-content: center;
     align-items: center;
     gap: 3px 10px;
-    font-size: clamp(14px, 3.7cqw, 19px);
     padding-block: 7px;
     line-height: 1.3;
     scroll-snap-align: start;
 }
-.holiday-country, .holiday-duration, .holiday-dates, .holiday-countdown { font-size: clamp(12px, 2.95cqw, 15px); font-weight: 400; }
+.holiday-country, .holiday-duration, .holiday-dates, .holiday-countdown { font-size: 12px; font-weight: 400; }
 .holiday-countdown { grid-area: 1 / 2 / 3; text-align: right; }
-.holiday-countdown strong { font-size: 1.25em; font-weight: 550; }
+.holiday-countdown strong { font-size: 14px; font-weight: 500; }
 .holiday-workdays { display: inline-block; margin-inline-start: 0.5em; }
 .holiday-duration { white-space: nowrap; }
 .widget-card[data-size="large"] .holiday-entry { min-height: 18%; }
 .widget-card[data-size="large"] .holiday-entry:first-child { min-height: 28%; padding-top: 0; }
-.widget-card[data-size="large"] .holiday-entry:first-child .holiday-name { font-size: clamp(20px, 6.4cqw, 34px); }
+.widget-card[data-size="large"] .holiday-entry:first-child .holiday-name { font-size: clamp(16px, 5cqw, 20px); }
 .widget-card[data-size="large"] .holiday-entry:first-child .holiday-countdown strong {
-    font-size: clamp(30px, 9cqw, 46px);
+    font-size: clamp(24px, 7cqw, 32px);
     line-height: 1;
     letter-spacing: -0.045em;
-    font-weight: 450;
+    font-weight: 400;
 }
 .widget-card[data-size="wide"] .holiday-entry { min-height: 50%; }
 .widget-card[data-size="small"] .holiday-entry { grid-template-columns: 1fr; min-height: 100%; padding: 0; }
 .widget-card[data-size="small"] .holiday-countdown { grid-area: auto; text-align: left; }
-.widget-card[data-size="small"] .holiday-countdown strong { font-size: clamp(24px, 16cqw, 42px); line-height: 1; }
+.widget-card[data-size="small"] .holiday-countdown strong { font-size: clamp(20px, 13cqw, 28px); font-weight: 400; line-height: 1; }
 .widget-card[data-size="small"] .holiday-workdays { margin: 0; display: block; }
 @container card (max-width: 370px) {
     .holiday-entry { gap: 2px 6px; padding-block: 3px; }
@@ -188,7 +176,6 @@
     .holiday-entry .holiday-countdown { grid-row: 1; }
     .widget-card[data-size="small"] .holiday-dates { grid-column: auto; }
     .widget-card[data-size="large"] .holiday-entry:first-child { min-height: 23%; }
-    .widget-card[data-size="large"] .holiday-entry:first-child .holiday-name { font-size: 5.5cqw; }
     .widget-card[data-size="small"] .holiday-year { display: none; }
 }
 @container card (max-width: 315px) {
@@ -209,17 +196,18 @@
 
 .weather-content { display: flex; flex-direction: column; justify-content: space-evenly; min-height: 100%; gap: 8px; }
 .current-weather { position: relative; }
-.weather-place { max-width: 70%; font-size: clamp(15px, 4cqw, 24px); }
-.weather-temperature { font-size: clamp(28px, 8cqw, 44px); letter-spacing: -0.045em; line-height: 1.1; }
-.weather-condition { font-size: clamp(12px, 3cqw, 16px); }
+.weather-place { max-width: 70%; }
+.weather-temperature { font-size: clamp(24px, 7cqw, 32px); letter-spacing: -0.03em; line-height: 1.2; }
+.weather-condition { font-size: 12px; }
 .current-weather > svg { position: absolute; right: 1%; top: 5%; }
-.weather-forecast { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); font-size: clamp(11px, 3.1cqw, 15px); }
+.weather-forecast { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); font-size: clamp(11px, 3.4cqw, 14px); }
 .forecast-day { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .widget-card[data-size="large"] .weather-forecast { grid-template-columns: 1fr; flex: 1; }
 .widget-card[data-size="large"] .current-weather { padding-block: 2cqh; }
-.widget-card[data-size="large"] .weather-temperature { font-size: 12cqw; }
-.widget-card[data-size="large"] .current-weather > svg { width: 20cqw; height: 20cqw; top: 15%; }
-.widget-card[data-size="large"] .forecast-day { flex-direction: row; justify-content: space-between; border-top: 1px solid rgb(255 255 255 / 13%); font-size: clamp(14px, 3.5cqw, 18px); }
+.widget-card[data-size="large"] .weather-temperature { font-size: clamp(28px, 9cqw, 40px); font-weight: 300; }
+.widget-card[data-size="large"] .current-weather > svg { width: min(16cqw, 72px); height: auto; top: 50%; transform: translateY(-50%); }
+.widget-card[data-size="large"] .forecast-day { flex-direction: row; justify-content: space-between; border-top: 1px solid rgb(255 255 255 / 13%); font-size: 14px; }
+.widget-card[data-size="large"] .forecast-day > svg { width: 24px; height: 24px; }
 .widget-card[data-size="large"] .forecast-day > div { flex: 1; }
 .widget-card[data-size="large"] .forecast-temperatures { text-align: right; }
 .widget-card[data-size="small"] .current-weather { min-height: 100%; display: flex; flex-direction: column; justify-content: center; }
@@ -241,25 +229,23 @@
 }
 @container card (max-width: 370px) {
     .widget-card[data-size="large"] .current-weather { padding-block: 0; }
-    .widget-card[data-size="large"] .forecast-day > svg { width: clamp(20px, 8cqw, 28px); height: clamp(20px, 8cqw, 28px); }
     .widget-card[data-size="large"] .weather-content { gap: 4px; }
 }
 @container card (max-width: 315px) {
-    .widget-card[data-size="large"] .widget-title { font-size: 16px; margin-bottom: 5px; }
-    .widget-card[data-size="large"] .weather-temperature { font-size: 10cqw; }
+    .widget-card[data-size="large"] .widget-title { margin-bottom: 5px; }
     .widget-card[data-size="large"] .forecast-day { font-size: 13px; }
     .widget-card[data-size="large"] .forecast-day > svg { width: 20px; height: 20px; }
-    .widget-card[data-size="small"] .weather-temperature { font-size: clamp(23px, 18cqw, 40px); }
+    .widget-card[data-size="small"] .weather-temperature { font-size: clamp(22px, 16cqw, 30px); }
     .widget-card[data-size="small"] .weather-condition span { display: block; }
     .widget-card[data-size="small"] .weather-condition { line-height: 1.25; }
     .widget-card[data-size="small"] .wind-divider { display: none; }
 }
 
 .currency-list { min-height: 100%; justify-content: space-evenly; }
-.currency-line { justify-content: space-between; padding-block: 4px; flex: 1; font-size: clamp(13px, 3.2cqw, 17px); }
-.currency-value { min-width: 4.25em; font-weight: 550; }
+.currency-line { justify-content: space-between; padding-block: 4px; flex: 1; }
+.currency-value { min-width: 4.25em; font-weight: 500; }
 .widget-card[data-size="large"] .currency-line { gap: 4cqw; }
-.widget-card[data-size="large"] .currency-value { font-size: clamp(16px, 4.5cqw, 24px); }
+.widget-card[data-size="large"] .currency-value { font-size: clamp(14px, 4cqw, 18px); font-weight: 400; }
 .widget-card[data-size="small"] .currency-trend { display: none; }
 .widget-card[data-size="small"] .currency-list { height: 100%; }
 .widget-card[data-size="small"] .currency-line { flex-wrap: wrap; gap: 2px; align-content: center; min-height: 50%; flex-shrink: 0; }
@@ -272,31 +258,31 @@
     .currency-list { height: 100%; }
     .currency-line { min-height: 50%; flex-shrink: 0; }
 }
-.note-line { min-height: 38px; font-size: clamp(14px, 3.3cqw, 18px); }
+.note-line { min-height: 38px; }
 .widget-card[data-size="large"] .note-line { min-height: 54px; }
 .widget-card[data-size="small"] .note-line { min-height: 30px; }
-.host-metrics { display: flex; min-height: 100%; flex-direction: column; justify-content: space-evenly; gap: 4px; font-size: clamp(13px, 3.2cqw, 17px); }
-.metric-resource meter { display: block; width: 100%; height: 6px; margin-top: 5px; border: none; border-radius: 3px; background: #ffffff25; }
+.host-metrics { display: flex; min-height: 100%; flex-direction: column; justify-content: space-evenly; gap: 4px; }
+.metric-resource meter { display: block; width: 100%; height: 4px; margin-top: 5px; border: none; border-radius: 3px; background: #ffffff25; }
 .metric-resource meter::-webkit-meter-bar { border: none; border-radius: 3px; background: transparent; }
 .metric-resource meter::-webkit-meter-optimum-value { background: #9ddddd; border-radius: 3px; }
 .metric-resource meter::-moz-meter-bar { background: #9ddddd; border-radius: 3px; }
-.metric-detail { margin-inline-end: auto; font-size: 0.88em; }
-.metric-network { font-size: max(11px, 0.88em); }
+.metric-detail { margin-inline-end: auto; font-size: 12px; }
+.metric-network { font-size: 12px; }
 .widget-card[data-size="small"] .metric-detail { display: none; }
-.widget-card[data-size="large"] .metric-resource strong { font-size: 1.6em; }
-.widget-card[data-size="large"] .metric-resource meter { height: 9px; }
+.widget-card[data-size="large"] .metric-resource strong { font-size: 20px; font-weight: 400; }
+.widget-card[data-size="large"] .metric-resource meter { height: 6px; }
 @container card (max-height: 184px) {
-    .metric-resource meter { height: 4px; margin-top: 1px; }
-    .host-metrics { line-height: 1.25; }
+    .metric-resource meter { margin-top: 1px; }
+    .host-metrics { font-size: 13px; line-height: 1.25; }
 }
-.docker-summary { font-size: clamp(13px, 3.4cqw, 17px); gap: 6px; }
-.docker-counts strong { font-size: 1.4em; font-weight: 550; }
+.docker-summary { gap: 6px; }
+.docker-counts strong { font-size: 1.25em; font-weight: 500; }
 .docker-list > div { min-height: 28px; }
-.docker-resources { gap: 2px 8px; font-size: max(11px, 0.9em); }
+.docker-resources { gap: 2px 8px; font-size: 12px; }
 .widget-card[data-size="small"] .docker-list { display: none; }
 .widget-card[data-size="small"] .docker-summary { justify-content: space-evenly; }
 .widget-card[data-size="small"] .docker-counts { align-items: baseline; }
-.widget-card[data-size="small"] .docker-counts > span:first-child strong { font-size: 2em; line-height: 1; }
+.widget-card[data-size="small"] .docker-counts > span:first-child strong { font-size: 1.6em; font-weight: 400; line-height: 1; }
 .widget-card[data-size="large"] .docker-list > div { min-height: 45px; }
 @container card (max-width: 190px) {
     .widget-card[data-size="small"] .docker-counts { flex-direction: column; }
@@ -307,4 +293,9 @@
     .widget-card[data-size="small"] .docker-resources { display: none; }
     .widget-card[data-size="small"] .metric-resource meter { display: none; }
     .widget-card[data-size="small"] .metric-network { gap: 0; }
+    .currency-flag { display: none; }
+    .currency-value { max-width: 100%; flex-wrap: wrap; }
+}
+@container card (max-height: 125px) {
+    .host-metrics { gap: 2px; }
 }

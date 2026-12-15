@@ -40,7 +40,7 @@ export function RSSWidget({ data, error, lang }: RSSWidgetProps) {
 
     if (error && !data) {
         return (
-            <div className="flex h-full items-center justify-center text-xs text-white/40">
+            <div className="flex h-full items-center justify-center text-xs dashboard-secondary">
                 {t('unavailable')}
             </div>
         )
@@ -50,7 +50,7 @@ export function RSSWidget({ data, error, lang }: RSSWidgetProps) {
 
     if (items.length === 0) {
         return (
-            <div className="flex h-full items-center justify-center text-xs text-white/40">
+            <div className="flex h-full items-center justify-center text-xs dashboard-secondary">
                 {lang === 'zh' ? '暂无文章' : 'No articles yet'}
             </div>
         )
@@ -67,7 +67,7 @@ export function RSSWidget({ data, error, lang }: RSSWidgetProps) {
                         title={item.title}
                 >
                     <span className="feed-title line-clamp-2 break-words">{item.title}</span>
-                    <span className="feed-byline truncate text-white/75">
+                    <span className="feed-byline truncate dashboard-secondary">
                         {[item.source, timeAgo(item.publishedAt, lang)].filter(Boolean).join(' · ')}
                     </span>
                 </a>
