@@ -17,7 +17,11 @@ type Note struct {
 }
 
 func (s *Store) ListNotes() ([]Note, error) {
-	rows, err := s.db.Query(`SELECT id, title, content, sort_order, created_at, updated_at FROM notes ORDER BY sort_order ASC, created_at DESC`)
+	return listNotes(s.db)
+}
+
+func listNotes(db queryer) ([]Note, error) {
+	rows, err := db.Query(`SELECT id, title, content, sort_order, created_at, updated_at FROM notes ORDER BY sort_order ASC, created_at DESC`)
 	if err != nil {
 		return nil, err
 	}

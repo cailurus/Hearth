@@ -18,6 +18,8 @@ const (
 	kvLanguage                = "settings.language"            // "zh"|"en"
 	kvBackgroundProvider      = "settings.background.provider" // bing|picsum (unsplash kept for backward compatibility)
 	kvBackgroundUnsplashQuery = "settings.background.unsplash.query"
+	kvBackgroundBlur          = "settings.background.blur"
+	kvTimeShowSolarTerm       = "settings.time.showSolarTerm"
 	kvBackgroundInterval      = "settings.background.interval" // duration string, 0 means never auto refresh
 	kvTimezones               = "settings.timezones"           // JSON array
 	kvWeatherCity             = "settings.weather.city"
@@ -41,6 +43,7 @@ type Settings struct {
 		Provider      string `json:"provider"`
 		UnsplashQuery string `json:"unsplashQuery"`
 		Interval      string `json:"interval"`
+		Blur          *int   `json:"blur,omitempty"`
 	} `json:"background"`
 
 	Timezones []string `json:"timezones"`
@@ -67,6 +70,7 @@ type TimeSettings struct {
 	Enabled     bool   `json:"enabled"`
 	Timezone    string `json:"timezone"`
 	ShowSeconds bool   `json:"showSeconds"`
+	ShowSolarTerm *bool `json:"showSolarTerm,omitempty"`
 	Mode        string `json:"mode"` // digital|clock
 }
 
@@ -95,6 +99,9 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	st.Background.UnsplashQuery = s.getStringSetting(kvBackgroundUnsplashQuery, "")
 	st.Background.Interval = s.getStringSetting(kvBackgroundInterval, "0")
+	if blur := s.getIntSetting(kvBackgroundBlur, -1); blur >= 0 && blur <= 100 {
+		st.Background.Blur = &blur
+	}
 	st.Weather = s.weatherSettings()
 
 	st.Time = &TimeSettings{}
@@ -104,6 +111,8 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	st.Time.ShowSeconds = s.getStringSetting(kvTimeShowSeconds, "true") == "true"
 	// UI is digital-only.
 	st.Time.Mode = "digital"
+	showSolarTerm := s.getStringSetting(kvTimeShowSolarTerm, "false") == "true"
+	st.Time.ShowSolarTerm = &showSolarTerm
 
 	if tz := s.getStringSetting(kvTimezones, ""); tz != "" {
 		_ = json.Unmarshal([]byte(tz), &st.Timezones)
@@ -158,55 +167,57 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		// UI is digital-only.
 		req.Time.Mode = "digital"
 	}
-	var errs []error
-	setKV := func(key, value string) {
-		if err := s.store.SetKV(key, value); err != nil {
-			errs = append(errs, err)
-		}
+	if blur := req.Background.Blur; blur != nil && (*blur < 0 || *blur > 100) {
+		writeError(w, http.StatusBadRequest, "blur must be between 0 and 100")
+		return
 	}
-
-	setKV(kvSiteTitle, req.SiteTitle)
-	setKV(kvLanguage, req.Language)
-	setKV(kvBackgroundProvider, req.Background.Provider)
-	setKV(kvBackgroundUnsplashQuery, req.Background.UnsplashQuery)
-	setKV(kvBackgroundInterval, req.Background.Interval)
-
-	if b, err := json.Marshal(req.Timezones); err == nil {
-		setKV(kvTimezones, string(b))
-	}
-	if err := s.saveWeatherSettings(req.Weather); err != nil {
-		errs = append(errs, err)
-	}
-	if req.Time != nil {
-		if req.Time.Enabled {
-			setKV(kvTimeEnabled, "true")
-		} else {
-			setKV(kvTimeEnabled, "false")
-		}
-		if req.Time.ShowSeconds {
-			setKV(kvTimeShowSeconds, "true")
-		} else {
-			setKV(kvTimeShowSeconds, "false")
-		}
-		setKV(kvTimeTimezone, req.Time.Timezone)
-		setKV(kvTimeMode, "digital")
-	}
-
-	setKV(kvTitleSortOrder, fmt.Sprintf("%d", req.TitleSortOrder))
-
-	if req.Greeting != nil {
-		if req.Greeting.Enabled {
-			setKV(kvGreetingEnabled, "true")
-		} else {
-			setKV(kvGreetingEnabled, "false")
-		}
-	}
-
-	if len(errs) > 0 {
+	if err := s.saveSettings(req); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save settings")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) saveSettings(req Settings) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	zones, err := json.Marshal(req.Timezones)
+	if err != nil {
+		return err
+	}
+	values := map[string]string{
+		kvSiteTitle: req.SiteTitle, kvLanguage: req.Language,
+		kvBackgroundProvider: req.Background.Provider, kvBackgroundInterval: req.Background.Interval,
+		kvBackgroundUnsplashQuery: req.Background.UnsplashQuery,
+		kvTimezones: string(zones), kvTitleSortOrder: strconv.Itoa(req.TitleSortOrder),
+	}
+	if req.Background.Blur != nil {
+		values[kvBackgroundBlur] = strconv.Itoa(*req.Background.Blur)
+	}
+	if req.Time != nil {
+		values[kvTimeEnabled] = strconv.FormatBool(req.Time.Enabled)
+		values[kvTimeShowSeconds] = strconv.FormatBool(req.Time.ShowSeconds)
+		values[kvTimeTimezone] = req.Time.Timezone
+		values[kvTimeMode] = "digital"
+		if req.Time.ShowSolarTerm != nil {
+			values[kvTimeShowSolarTerm] = strconv.FormatBool(*req.Time.ShowSolarTerm)
+		}
+	}
+	if req.Greeting != nil {
+		values[kvGreetingEnabled] = strconv.FormatBool(req.Greeting.Enabled)
+	}
+	if err := writeWeatherSettings(tx, req.Weather); err != nil {
+		return err
+	}
+	for k, v := range values {
+		if _, err := tx.Exec(`INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 type weatherSettingsReader interface {
@@ -246,6 +257,13 @@ func (s *Server) saveWeatherSettings(settings WeatherSettings) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := writeWeatherSettings(tx, settings); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func writeWeatherSettings(tx *sql.Tx, settings WeatherSettings) error {
 	previous, err := readWeatherSettings(tx)
 	if err != nil {
 		return err
@@ -270,7 +288,7 @@ func (s *Server) saveWeatherSettings(settings WeatherSettings) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 func (s *Server) getStringSetting(key, def string) string {

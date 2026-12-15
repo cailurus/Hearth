@@ -1,7 +1,7 @@
 package server
 
 import (
-	"encoding/json"
+	"github.com/morezhou/hearth/internal/store"
 )
 
 func (s *Server) ensureDefaultSystemTools() error {
@@ -41,29 +41,15 @@ func (s *Server) ensureDefaultSystemTools() error {
 		gid = g.ID
 	}
 
-	weatherDescBytes, _ := json.Marshal(map[string]any{"city": defaultWeatherCity})
-	weatherDesc := string(weatherDescBytes)
-	if _, err := s.store.CreateApp(&gid, "Weather", &weatherDesc, "widget:weather", nil, nil); err != nil {
-		return err
-	}
-
-	clocksDescBytes, _ := json.Marshal(map[string]any{
-		"clocks": []map[string]any{
-			{"city": "Tokyo, Tokyo, Japan", "timezone": "Asia/Tokyo"},
-			{"city": "Paris, Île-de-France, France", "timezone": "Europe/Paris"},
-			{"city": "New York, NY, United States", "timezone": "America/New_York"},
-			{"city": "London, England, United Kingdom", "timezone": "Europe/London"},
-		},
-	})
-	clocksDesc := string(clocksDescBytes)
-	if _, err := s.store.CreateApp(&gid, "World Clock", &clocksDesc, "widget:timezones", nil, nil); err != nil {
-		return err
-	}
-
-	metricsDescBytes, _ := json.Marshal(map[string]any{"showCpu": true, "showMem": true, "showDisk": true, "showNet": true, "refreshSec": 1})
-	metricsDesc := string(metricsDescBytes)
-	if _, err := s.store.CreateApp(&gid, "System Status", &metricsDesc, "widget:metrics", nil, nil); err != nil {
-		return err
+	for _, widget := range []struct{ url, name string }{
+		{"widget:weather", "Weather"},
+		{"widget:timezones", "World Clock"},
+		{"widget:metrics", "System Status"},
+	} {
+		desc := store.DefaultWidgetDescriptions[widget.url]
+		if _, err := s.store.CreateApp(&gid, widget.name, &desc, widget.url, nil, nil); err != nil {
+			return err
+		}
 	}
 
 	// Mark seeded so we don't recreate widgets if a user later deletes them.

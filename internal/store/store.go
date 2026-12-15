@@ -194,12 +194,17 @@ func (s *Store) Migrate() error {
 	if err := removeRetiredWidgetApps(tx); err != nil {
 		return fmt.Errorf("remove retired widgets: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
+	if err := ensureSystemGroup(tx); err != nil {
 		return err
 	}
+	return tx.Commit()
+}
 
+func ensureSystemGroup(tx *sql.Tx) error {
 	// Migrate legacy default system group names.
-	_, _ = s.db.Exec(`UPDATE groups SET kind = 'system' WHERE name IN ('系统组件', 'System Tools', 'System Widgets')`)
+	if _, err := tx.Exec(`UPDATE groups SET kind = 'system' WHERE name IN ('系统组件', 'System Tools', 'System Widgets')`); err != nil {
+		return err
+	}
 
 	// Legacy compatibility:
 	// - Ensure there is exactly one system group.
@@ -207,7 +212,7 @@ func (s *Store) Migrate() error {
 	//   This prevents mixed app/widget layouts (especially in ungrouped) from "jumping".
 	{
 		var systemID string
-		err := s.db.QueryRow(`SELECT id FROM groups WHERE kind = 'system' ORDER BY sort_order ASC, created_at ASC LIMIT 1`).Scan(&systemID)
+		err := tx.QueryRow(`SELECT id FROM groups WHERE kind = 'system' ORDER BY sort_order ASC, created_at ASC LIMIT 1`).Scan(&systemID)
 		if err != nil {
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err
@@ -217,8 +222,10 @@ func (s *Store) Migrate() error {
 			now := time.Now().Unix()
 			id := uuid.NewString()
 			var nextOrder int
-			_ = s.db.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) + 1 FROM groups`).Scan(&nextOrder)
-			if _, err := s.db.Exec(
+			if err := tx.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) + 1 FROM groups`).Scan(&nextOrder); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(
 				`INSERT INTO groups (id, name, kind, sort_order, created_at) VALUES (?, ?, 'system', ?, ?)`,
 				id,
 				"系统组件",
@@ -231,16 +238,28 @@ func (s *Store) Migrate() error {
 		}
 
 		// If multiple system groups exist (e.g., via import), keep the first and downgrade the rest.
-		_, _ = s.db.Exec(`UPDATE groups SET kind = 'app' WHERE kind = 'system' AND id != ?`, systemID)
+		if _, err := tx.Exec(`UPDATE groups SET kind = 'app' WHERE kind = 'system' AND id != ?`, systemID); err != nil {
+			return err
+		}
 
 		// Move all widget apps into the system group.
-		_, _ = s.db.Exec(
+		if _, err := tx.Exec(
 			`UPDATE apps
 			 SET group_id = ?
 			 WHERE url LIKE 'widget:%'
 			   AND (group_id IS NULL OR group_id IN (SELECT id FROM groups WHERE kind != 'system'))`,
 			systemID,
-		)
+		); err != nil {
+			return err
+		}
 	}
-	return nil
+	// A v0.8 seed can be recognized by its original sibling cards. Keep
+	// standalone Shanghai cards and explicit coordinates intact.
+	_, err := tx.Exec(`UPDATE apps SET description=? WHERE name='Weather' AND url='widget:weather'
+		AND description='{"city":"Shanghai, Shanghai, China"}' AND icon_path IS NULL
+		AND EXISTS (SELECT 1 FROM kv WHERE key='seed.system_widgets.v1' AND value='1')
+		AND EXISTS (SELECT 1 FROM apps AS sibling WHERE sibling.group_id=apps.group_id
+			AND sibling.url IN ('widget:metrics','widget:timezones') AND sibling.created_at=apps.created_at)`,
+		DefaultWidgetDescriptions["widget:weather"])
+	return err
 }
