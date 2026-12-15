@@ -10,7 +10,7 @@ import { IconPicker, LucideIconDisplay } from '../ui/IconPicker'
 import { CityPicker } from '../pickers/CityPicker'
 import { useCitySearch } from '../../hooks/useCitySearch'
 import { weatherLocation } from '../../utils/weatherLocation'
-import { defaultWidgetSizes, widgetSizes } from '../../widgets/layout'
+import { layouts, widgetSizes } from '../../widgets/layout'
 
 interface AddItemDialogProps {
     open: boolean
@@ -29,13 +29,13 @@ interface AddItemData {
     iconSource: string | null
 }
 
-const DEFAULT_WIDGET_CONFIG: Record<WidgetKind, object | null> = {
+const DEFAULT_WIDGET_CONFIG: Record<WidgetKind, object> = {
     weather: { followDefault: true },
     timezones: { clocks: DEFAULT_CLOCKS },
     metrics: { showCpu: true, showMem: true, showDisk: true, showNet: true, refreshSec: 5 },
     holidays: { countries: ['CN', 'US'] },
     docker: { refreshSec: 10 },
-    notes: null,
+    notes: {},
     rss: { feeds: ['https://hnrss.org/frontpage'] },
     currency: { pairs: ['USD-CNY', 'EUR-JPY', 'GBP-USD', 'EUR-USD'] },
 }
@@ -155,7 +155,7 @@ export function AddItemDialog({
     }
 
     const handleAddWidget = useCallback(
-        async (kind: WidgetKind) => {
+        async (kind: WidgetKind, size = layouts[kind][0]) => {
             setError(null)
             setLoading(true)
             try {
@@ -170,7 +170,7 @@ export function AddItemDialog({
                 await onSubmit({
                     groupId,
                     name: String(widgetName),
-                    description: config ? JSON.stringify(config) : null,
+                    description: JSON.stringify({ ...config, size }),
                     url: `widget:${kind}`,
                     iconPath: null,
                     iconSource: null,
@@ -296,27 +296,29 @@ export function AddItemDialog({
                         </button>
                     </div>
                 ) : (
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-3">
                     {WIDGET_TYPES.map((kind) => (
-                        <button
-                            key={kind}
-                            onClick={() => {
-                                if (kind === 'weather') {
-                                    setWeather({ city: '' })
-                                    setWeatherPicking(true)
-                                } else {
-                                    void handleAddWidget(kind)
-                                }
-                            }}
-                            disabled={loading}
-                            className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl bg-white/[0.08] p-2 text-sm hover:bg-white/15 disabled:opacity-50"
-                        >
-                            <span className="leading-tight">{t(WIDGET_LABEL_KEYS[kind] as never)}</span>
-                            <span className="flex items-center gap-1.5 text-xs text-white/75">
-                                <span aria-hidden="true" className="widget-size-preview" data-size={defaultWidgetSizes[kind]} />
-                                {widgetSizes[defaultWidgetSizes[kind]]}
-                            </span>
-                        </button>
+                        <fieldset key={kind} disabled={loading} className="min-w-0">
+                            <legend className="mb-1.5 text-sm">{t(WIDGET_LABEL_KEYS[kind] as never)}</legend>
+                            <div className="flex gap-1">
+                                {layouts[kind].map(size => (
+                                    <button key={size} type="button"
+                                        aria-label={`${t(WIDGET_LABEL_KEYS[kind] as never)} ${widgetSizes[size]}`}
+                                        onClick={() => {
+                                            if (kind === 'weather') {
+                                                setWeather({ city: '' })
+                                                setWeatherPicking(true)
+                                            } else {
+                                                void handleAddWidget(kind, size)
+                                            }
+                                        }}
+                                        className="flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-lg bg-white/[0.08] text-xs hover:bg-white/15 disabled:opacity-50 sm:flex-row sm:gap-2">
+                                        <span aria-hidden="true" className="widget-size-preview" data-size={size} />
+                                        {widgetSizes[size]}
+                                    </button>
+                                ))}
+                            </div>
+                        </fieldset>
                     ))}
                 </div>
                 )

@@ -15,6 +15,6 @@ docker run -d --name hearth --restart unless-stopped \
 1. Open `http://localhost:8787`. From another device, replace `localhost` with your server’s IP address.
 2. Run `docker logs hearth` for the initial password. Click the user icon in the top right and sign in as `admin`.
 
-![Hearth showing home services, a five-day forecast, world clocks and system usage](https://raw.githubusercontent.com/cailurus/Hearth/main/screenshot.png?v=0.9.0)
+![Hearth showing home services, a seven-day forecast, four world clocks and system usage](https://raw.githubusercontent.com/cailurus/Hearth/main/screenshot.png?v=weekly)
 
 [User guide](https://github.com/cailurus/Hearth/blob/main/docs/guide.md) · [Docker Hub](https://hub.docker.com/r/cailurus/hearth) · [Releases](https://github.com/cailurus/Hearth/releases) · [MIT license](https://github.com/cailurus/Hearth/blob/main/LICENSE)

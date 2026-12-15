@@ -1,17 +1,24 @@
-/* Two or four square cells per row. Two half tracks let legacy app links
+/* Two, four or six square cells per row. Two half tracks let legacy app links
    share a group without reserving an entire widget's height for each link. */
 .widget-region { container: region / inline-size; }
 .widget-grid {
     --columns: 2;
     --gap: clamp(10px, 1.6cqw, 18px);
-    --cell: calc((100cqw + var(--gap)) / var(--columns) - var(--gap));
+    --cell: calc((var(--grid-width, 100cqw) + var(--gap)) / var(--columns) - var(--gap));
     display: grid;
     grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
     grid-auto-rows: calc((var(--cell) - var(--gap)) / 2);
     gap: var(--gap);
 }
-@container region (min-width: 660px) {
+@container region (min-width: 600px) {
     .widget-grid { --columns: 4; }
+}
+@container region (min-width: 900px) {
+    .widget-grid { --columns: 6; }
+}
+/* Cap the last single-column layout before two square cards fit side by side. */
+@container region (width < 600px) {
+    .widget-region > * { --grid-width: min(444px, 100cqw); width: var(--grid-width); margin-inline: auto; }
 }
 .widget-card {
     container: card / size;
@@ -73,40 +80,22 @@
     .widget-footer .source-name { max-width: 100%; }
 }
 
-/* Four clocks use the same wall time and offset in every layout. */
+/* Each city owns one quadrant, with the local day and time difference. */
 .world-clocks {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, 1fr);
     min-height: 100%;
-    gap: 4px;
+    gap: 2cqh 6px;
     text-align: center;
 }
-.city-clock { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: clamp(4px, 4cqh, 12px); }
-.clock-face { width: min(21cqw, 44cqh); }
+.city-clock { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2cqh; }
+.clock-face { width: clamp(46px, calc(43cqh - 57px), 28cqh); }
 .clock-details { width: 100%; min-width: 0; line-height: 1.22; }
 .clock-label { font-size: clamp(13px, 3.8cqw, 14px); }
 .clock-time { font-size: clamp(16px, 4.6cqw, 22px); font-weight: 400; letter-spacing: -0.02em; line-height: 1.35; }
 .clock-offset { font-size: clamp(11px, 3cqw, 12px); }
 .clock-offset span { display: inline-block; }
-.widget-card[data-size="large"] .world-clocks { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 2cqh; }
-.widget-card[data-size="large"] .clock-face { width: clamp(54px, calc(38cqh - 54px), 27cqh); }
-.widget-card[data-size="large"] .city-clock { gap: 2cqh; }
-.widget-card[data-size="small"] .world-clocks { grid-template-columns: 1fr; gap: 0; text-align: left; }
-.widget-card[data-size="small"] .clock-details { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.widget-card[data-size="small"] .clock-offset { grid-column: span 2; }
-@container card (max-width: 440px) and (aspect-ratio > 1.5) {
-    .clock-offset span:first-child { display: block; }
-    .clock-face { width: clamp(34px, calc(100cqh - 99px), 19cqw); }
-    .city-clock { gap: 3px; }
-}
-@container card (max-height: 134px) and (aspect-ratio > 1.5) {
-    .clock-offset span:first-child { position: absolute; clip-path: inset(50%); }
-    .clock-face { width: clamp(32px, calc(100cqh - 79px), 48px); }
-    .clock-details { line-height: 1.12; }
-}
-@container card (max-height: 165px) and (aspect-ratio < 1.5) {
-    .clock-offset { position: absolute; clip-path: inset(50%); }
-}
 
 /* Lists snap at item boundaries and keep their source and refresh controls in view. */
 .widget-card:is([data-widget="rss"], [data-widget="holidays"]) .widget-body { scroll-snap-type: y proximity; }
@@ -125,20 +114,11 @@
 .feed-story:hover .feed-title { text-decoration: underline; text-underline-offset: 3px; }
 .feed-byline { font-size: 12px; line-height: 1.25; }
 .widget-card[data-size="large"] .feed-story { min-height: 20%; }
-.widget-card[data-size="small"] .feed-story { min-height: 50%; }
 @container card (aspect-ratio > 1.5) {
     .feed-title { -webkit-line-clamp: 1; }
 }
 @container card (max-height: 207px) {
     .feed-story { min-height: 50%; padding-block: 2px; gap: 1px; }
-}
-@container card (max-height: 129px) and (aspect-ratio > 1.5) {
-    .feed-story { min-height: 100%; }
-    .feed-title { -webkit-line-clamp: 2; }
-}
-@container card (max-height: 185px) and (aspect-ratio < 1.5) {
-    .widget-card[data-size="small"] .feed-story { min-height: 100%; }
-    .feed-title { -webkit-line-clamp: 3; }
 }
 
 .holiday-entry {
@@ -166,79 +146,57 @@
     font-weight: 400;
 }
 .widget-card[data-size="wide"] .holiday-entry { min-height: 50%; }
-.widget-card[data-size="small"] .holiday-entry { grid-template-columns: 1fr; min-height: 100%; padding: 0; }
-.widget-card[data-size="small"] .holiday-countdown { grid-area: auto; text-align: left; }
-.widget-card[data-size="small"] .holiday-countdown strong { font-size: clamp(20px, 13cqw, 28px); font-weight: 400; line-height: 1; }
-.widget-card[data-size="small"] .holiday-workdays { margin: 0; display: block; }
+@container card (max-height: 135px) and (aspect-ratio > 1.5) {
+    .feed-story, .widget-card[data-size="wide"] .holiday-entry { min-height: 100%; }
+    .feed-title { -webkit-line-clamp: 2; }
+}
 @container card (max-width: 370px) {
     .holiday-entry { gap: 2px 6px; padding-block: 3px; }
     .holiday-entry .holiday-dates { grid-column: span 2; }
     .holiday-entry .holiday-countdown { grid-row: 1; }
-    .widget-card[data-size="small"] .holiday-dates { grid-column: auto; }
     .widget-card[data-size="large"] .holiday-entry:first-child { min-height: 23%; }
-    .widget-card[data-size="small"] .holiday-year { display: none; }
 }
 @container card (max-width: 315px) {
     .widget-card[data-size="large"] .holiday-entry { padding-block: 2px; gap: 1px 4px; font-size: 13px; }
-    .widget-card[data-size="large"] .holiday-entry:first-child { min-height: 20%; }
+    .widget-card[data-size="large"] .holiday-entry { min-height: 25%; }
+    .widget-card[data-size="large"] .holiday-entry:first-child { min-height: 25%; }
     .widget-card[data-size="large"] .holiday-entry:first-child .holiday-countdown strong { font-size: 22px; }
     .widget-card[data-size="large"] .holiday-entry:first-child .holiday-name { font-size: 15px; }
     .holiday-dates, .holiday-duration, .holiday-countdown, .holiday-country { font-size: 11px; }
     .holiday-dates { line-height: 1.2; }
     .holiday-countdown strong { font-size: 13px; }
-    .widget-card[data-size="small"] .holiday-name { font-size: 13px; }
-}
-@container card (max-width: 140px) {
-    .widget-card[data-size="small"] .holiday-countdown strong { font-size: 18px; }
-    .widget-card[data-size="small"] .holiday-country { display: none; }
-    .widget-card[data-size="small"] .feed-title { -webkit-line-clamp: 2; }
 }
 
-.weather-content { display: flex; flex-direction: column; justify-content: space-evenly; min-height: 100%; gap: 8px; }
-.current-weather { position: relative; }
-.weather-place { max-width: 70%; }
-.weather-temperature { font-size: clamp(24px, 7cqw, 32px); letter-spacing: -0.03em; line-height: 1.2; }
-.weather-condition { font-size: 12px; }
-.current-weather > svg { position: absolute; right: 1%; top: 5%; }
-.weather-forecast { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); font-size: clamp(11px, 3.4cqw, 14px); }
-.forecast-day { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-.widget-card[data-size="large"] .weather-forecast { grid-template-columns: 1fr; flex: 1; }
-.widget-card[data-size="large"] .current-weather { padding-block: 2cqh; }
-.widget-card[data-size="large"] .weather-temperature { font-size: clamp(28px, 9cqw, 40px); font-weight: 300; }
-.widget-card[data-size="large"] .current-weather > svg { width: min(16cqw, 72px); height: auto; top: 50%; transform: translateY(-50%); }
-.widget-card[data-size="large"] .forecast-day { flex-direction: row; justify-content: space-between; border-top: 1px solid rgb(255 255 255 / 13%); font-size: 14px; }
-.widget-card[data-size="large"] .forecast-day > svg { width: 24px; height: 24px; }
-.widget-card[data-size="large"] .forecast-day > div { flex: 1; }
-.widget-card[data-size="large"] .forecast-temperatures { text-align: right; }
-.widget-card[data-size="small"] .current-weather { min-height: 100%; display: flex; flex-direction: column; justify-content: center; }
-.widget-card[data-size="small"] .weather-content { height: 100%; justify-content: flex-start; }
-.widget-card[data-size="small"] .current-weather > svg { width: 22cqw; height: 22cqw; }
-.widget-card[data-size="small"] .weather-forecast { grid-template-columns: 1fr; }
-.widget-card[data-size="small"] .forecast-day { flex-direction: row; justify-content: space-between; }
-@container card (aspect-ratio > 1.5) and (max-height: 203px) {
-    .weather-content { flex-direction: row; align-items: center; }
-    .weather-forecast { flex: 1; }
-    .current-weather { width: 30%; }
-    .current-weather > svg, .weather-condition span { display: none; }
-    .weather-place { max-width: 100%; }
-    .weather-temperature { font-size: 6.5cqw; }
-    .forecast-temperatures span { display: block; text-align: center; }
-    .forecast-temperatures .range-divider { display: none; }
-    .forecast-day > svg { width: 22px; height: 22px; }
-    .forecast-day { gap: 0; line-height: 1.2; }
+.weather-content { display: flex; flex-direction: column; min-height: 100%; gap: 2cqh; }
+.current-weather, .weather-condition, .forecast-condition { display: flex; align-items: center; gap: 6px; }
+.current-weather { justify-content: space-between; }
+.weather-temperature { font-size: clamp(26px, 9.5cqw, 36px); font-weight: 300; letter-spacing: -0.03em; line-height: 1.12; }
+.weather-condition { flex: none; text-align: right; }
+.weather-forecast { display: grid; flex: 1; grid-template-rows: repeat(7, minmax(21px, 1fr)); }
+.forecast-day {
+    display: grid;
+    grid-template-columns: 2.3em 116px 2.3em 1fr 2.3em;
+    align-items: center;
+    gap: 1.6cqw;
+    border-top: 1px solid rgb(255 255 255 / 13%);
+    font-size: clamp(12px, 3.9cqw, 14px);
 }
-@container card (max-width: 370px) {
-    .widget-card[data-size="large"] .current-weather { padding-block: 0; }
-    .widget-card[data-size="large"] .weather-content { gap: 4px; }
+.forecast-condition svg { flex: none; }
+.forecast-condition span { font-size: 12px; white-space: nowrap; }
+.forecast-track { position: relative; background: rgb(255 255 255 / 18%); height: 4px; border-radius: 2px; }
+.forecast-track span { position: absolute; inset-block: 0; background: #b3e5e5; border-radius: inherit; min-width: 3px; }
+@media (forced-colors: active) {
+    .forecast-track { background: GrayText; forced-color-adjust: none; }
+    .forecast-track span { background: CanvasText; }
 }
-@container card (max-width: 315px) {
-    .widget-card[data-size="large"] .widget-title { margin-bottom: 5px; }
-    .widget-card[data-size="large"] .forecast-day { font-size: 13px; }
-    .widget-card[data-size="large"] .forecast-day > svg { width: 20px; height: 20px; }
-    .widget-card[data-size="small"] .weather-temperature { font-size: clamp(22px, 16cqw, 30px); }
-    .widget-card[data-size="small"] .weather-condition span { display: block; }
-    .widget-card[data-size="small"] .weather-condition { line-height: 1.25; }
-    .widget-card[data-size="small"] .wind-divider { display: none; }
+@container card (max-width: 300px) {
+    .forecast-day { grid-template-columns: 2.5em 20px 2.4em 1fr 2.4em; gap: 2.6cqw; }
+    .forecast-condition span { position: absolute; clip-path: inset(50%); }
+    .widget-card[data-size="large"] .widget-title { margin-bottom: 4px; }
+    .forecast-condition svg { width: 17px; height: 17px; }
+    .weather-condition { font-size: 12px; }
+    .weather-condition svg { width: 24px; }
+    .weather-content { gap: 3px; }
 }
 
 .currency-list { min-height: 100%; justify-content: space-evenly; }
@@ -246,29 +204,34 @@
 .currency-value { min-width: 4.25em; font-weight: 500; }
 .widget-card[data-size="large"] .currency-line { gap: 4cqw; }
 .widget-card[data-size="large"] .currency-value { font-size: clamp(14px, 4cqw, 18px); font-weight: 400; }
-.widget-card[data-size="small"] .currency-trend { display: none; }
-.widget-card[data-size="small"] .currency-list { height: 100%; }
-.widget-card[data-size="small"] .currency-line { flex-wrap: wrap; gap: 2px; align-content: center; min-height: 50%; flex-shrink: 0; }
-.widget-card[data-size="small"] .currency-label { width: 100%; }
-.widget-card[data-size="small"] .currency-value { display: flex; align-items: baseline; gap: 6px; }
-@container card (max-width: 195px) {
-    .widget-card[data-size="small"] .currency-line { min-height: 100%; }
+.widget-card[data-size="wide"] .currency-trend { display: none; }
+.widget-card[data-size="wide"] .currency-value { display: flex; align-items: baseline; gap: 8px; }
+.widget-card[data-size="wide"] .currency-value > :last-child { min-width: 4.25em; }
+.widget-card[data-size="wide"] .currency-list { height: 100%; }
+.widget-card[data-size="wide"] .currency-line { min-height: 50%; flex-shrink: 0; }
+@container card (max-width: 320px) {
+    .currency-flag { display: none; }
 }
-@container card (max-height: 200px) and (aspect-ratio > 1.5) {
-    .currency-list { height: 100%; }
-    .currency-line { min-height: 50%; flex-shrink: 0; }
+.note-line { min-height: max(30px, calc((100% - 4px) / 3)); }
+.widget-card[data-size="small"] .note-age { display: none; }
+@container card (max-height: 148px) {
+    .note-line { min-height: max(26px, calc((100% - 2px) / 2)); }
 }
-.note-line { min-height: 38px; }
-.widget-card[data-size="large"] .note-line { min-height: 54px; }
-.widget-card[data-size="small"] .note-line { min-height: 30px; }
 .host-metrics { display: flex; min-height: 100%; flex-direction: column; justify-content: space-evenly; gap: 4px; }
+.metric-heading { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; }
 .metric-resource meter { display: block; width: 100%; height: 4px; margin-top: 5px; border: none; border-radius: 3px; background: #ffffff25; }
 .metric-resource meter::-webkit-meter-bar { border: none; border-radius: 3px; background: transparent; }
 .metric-resource meter::-webkit-meter-optimum-value { background: #9ddddd; border-radius: 3px; }
 .metric-resource meter::-moz-meter-bar { background: #9ddddd; border-radius: 3px; }
 .metric-detail { margin-inline-end: auto; font-size: 12px; }
-.metric-network { font-size: 12px; }
-.widget-card[data-size="small"] .metric-detail { display: none; }
+.metric-network { font-size: 13px; }
+.metric-network > span { display: flex; align-items: center; gap: 4px; }
+.widget-card[data-size="wide"] .metric-cores { display: none; }
+.widget-card[data-size="wide"] .metric-direction { position: absolute; clip-path: inset(50%); }
+.widget-card[data-size="large"] .metric-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
+.widget-card[data-size="large"] .metric-detail { grid-column: 1; }
+.widget-card[data-size="large"] .metric-heading strong { grid-area: 1 / 2 / 3; align-self: center; }
+.widget-card[data-size="large"] .metric-network { padding-top: 3cqh; border-top: 1px solid rgb(255 255 255 / 13%); }
 .widget-card[data-size="large"] .metric-resource strong { font-size: 20px; font-weight: 400; }
 .widget-card[data-size="large"] .metric-resource meter { height: 6px; }
 @container card (max-height: 184px) {
@@ -283,7 +246,6 @@
 .widget-card[data-size="small"] .docker-summary { justify-content: space-evenly; }
 .widget-card[data-size="small"] .docker-counts { align-items: baseline; }
 .widget-card[data-size="small"] .docker-counts > span:first-child strong { font-size: 1.6em; font-weight: 400; line-height: 1; }
-.widget-card[data-size="large"] .docker-list > div { min-height: 45px; }
 @container card (max-width: 190px) {
     .widget-card[data-size="small"] .docker-counts { flex-direction: column; }
     .widget-card[data-size="small"] .docker-counts strong { font-size: 1.1em; }
@@ -291,11 +253,9 @@
 }
 @container card (max-width: 140px) {
     .widget-card[data-size="small"] .docker-resources { display: none; }
-    .widget-card[data-size="small"] .metric-resource meter { display: none; }
-    .widget-card[data-size="small"] .metric-network { gap: 0; }
-    .currency-flag { display: none; }
-    .currency-value { max-width: 100%; flex-wrap: wrap; }
 }
 @container card (max-height: 125px) {
     .host-metrics { gap: 2px; }
+    .docker-summary { gap: 1px; font-size: 12px; }
+    .docker-list > div { min-height: 22px; }
 }

@@ -26,7 +26,15 @@ To reset a forgotten password, replace `NEW_PASSWORD` in `docker compose exec he
 
 ## Customize the dashboard
 
-Sign in to add services and drag groups or cards into place. Press `Ctrl+K` or `⌘K` to search. Use a widget’s gear menu to pick 1×1, 1×2 or 2×2 (rows × columns). Choose from weather, world clocks, system metrics, Docker, holidays, exchange rates, RSS and notes.
+Sign in to add services and drag groups or cards into place. Press `Ctrl+K` or `⌘K` to search.
+
+Choose a size (rows × columns) when adding a widget. For widgets with two sizes, use the gear button to switch later.
+
+- Weather and World Clock use 2×2. Weather compares seven days of highs and lows. World Clock shows four cities.
+- System Status, Holidays, Currency and RSS offer 1×2 and 2×2. Larger cards show hardware details, a featured countdown, rate trends or more stories.
+- Docker and Notes offer 1×1 and 1×2. Wide cards show the container list or when each note was updated.
+
+After an upgrade, widgets with unsupported sizes use their default layout and keep their saved content and settings.
 
 ## Updates and backups
 

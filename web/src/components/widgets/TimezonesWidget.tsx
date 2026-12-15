@@ -9,16 +9,14 @@ import { useTranslation } from 'react-i18next'
 import { tzDeltaMeta } from '../../utils/worldClock'
 import type { WorldClockCity } from '../../utils'
 import { AppleClock } from './AppleClock'
-import type { WidgetSize } from '../../widgets/layout'
 
 interface TimezonesWidgetProps {
     localTimezone: string
     clocks: WorldClockCity[]
-    compact?: boolean
 }
 
-export function TimezonesWidget({ localTimezone, clocks, compact }: TimezonesWidgetProps) {
-    const now = useNow(compact ? 60000 : 1000)
+export function TimezonesWidget({ localTimezone, clocks }: TimezonesWidgetProps) {
+    const now = useNow(1000)
     const { t, i18n } = useTranslation('widgets')
     const minute = Math.floor(now / 60000)
     const cities = useMemo(() => {
@@ -34,7 +32,7 @@ export function TimezonesWidget({ localTimezone, clocks, compact }: TimezonesWid
         <div className="world-clocks tabular-nums">
             {cities.map(({ timezone, label, meta, day }, idx) => (
                 <div key={`${timezone}-${idx}`} className="city-clock" title={`${label} · ${day} ${meta?.offsetLabel ?? ''}`}>
-                    {!compact && meta && <AppleClock now={now} timezone={timezone} day={meta.isDay} />}
+                    {meta && <AppleClock now={now} timezone={timezone} day={meta.isDay} />}
                     <div className="clock-details">
                         <div className="clock-label truncate">{label}</div>
                         <div className="clock-time">{meta?.time ?? '—'}</div>
@@ -54,7 +52,6 @@ import { defineWidget } from '../../widgets/types'
 
 export interface TimezonesConfig {
     clocks: WorldClockCity[]
-    size?: WidgetSize
 }
 
 const TIMEZONES_DEFAULT_CONFIG: TimezonesConfig = { clocks: [] }
@@ -73,7 +70,7 @@ function TimezonesView({ cfg }: {
             return 'UTC'
         }
     })()
-    return <TimezonesWidget localTimezone={localTimezone} clocks={clocksFromCfg(cfg)} compact={cfg.size === 'small'} />
+    return <TimezonesWidget localTimezone={localTimezone} clocks={clocksFromCfg(cfg)} />
 }
 
 export const timezonesWidget = defineWidget<TimezonesConfig, null, 'timezones'>({

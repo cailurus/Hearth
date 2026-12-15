@@ -9,7 +9,7 @@ import { Spinner } from '../ui/Spinner'
 import { CityPicker } from '../pickers/CityPicker'
 import { HolidayCountryTags } from '../pickers/HolidayCountryTags'
 import { MetricsHistoryPanel } from '../widgets/MetricsHistoryPanel'
-import { widgetSizes, type WidgetSize } from '../../widgets/layout'
+import { layouts, widgetSizes, type WidgetSize } from '../../widgets/layout'
 import { IconPicker, LucideIconDisplay } from '../ui/IconPicker'
 import { Image as ImageIcon, Loader2 } from 'lucide-react'
 import type { AppItem, GeocodeResult } from '../../types'
@@ -172,11 +172,11 @@ export function EditItemDialog({
                     }}
                     className="space-y-4"
                 >
-                    {widgetKind && (
+                    {widgetKind && layouts[widgetKind].length > 1 && (
                         <fieldset disabled={widgetSaving}>
                             <legend className="mb-2 text-sm font-semibold">{t('widgets:widgetSize')}</legend>
-                            <div className="grid grid-cols-3 gap-2">
-                                {(Object.keys(widgetSizes) as WidgetSize[]).map(size => (
+                            <div className="grid grid-cols-2 gap-2">
+                                {layouts[widgetKind].map(size => (
                                     <label key={size} className="cursor-pointer">
                                         <input type="radio" className="peer sr-only" name="widget-size" value={size}
                                             checked={widgetSize === size} onChange={() => setWidgetSize(size)} />
