@@ -64,7 +64,10 @@ export function useWidgets({ apps, lang, notesKey, defaultCity, defaultLat, defa
             const fetchData = spec.fetchData
             liveIDs.add(app.id)
             const saved = safeParseJSON(app.description)
-            let cfg: object = { ...configObject(spec.defaultConfig), ...configObject(saved) }
+            const fetchConfig = { ...configObject(spec.defaultConfig), ...configObject(saved) } as Record<string, unknown>
+            // Resizing a card shouldn't evict its data or restart the poll timer.
+            delete fetchConfig.size
+            let cfg: object = fetchConfig
             if (kind === 'weather') {
                 cfg = widgetWeather(saved, widgetQueryFromUrl(app.url), { city: defaultCity ?? '', lat: defaultLat, lon: defaultLon })
             } else if (kind === 'holidays') {

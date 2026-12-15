@@ -10,17 +10,19 @@ export function useNow(tickMs: number = 1000): number {
 
     useEffect(() => {
         let id: number | undefined
-        const resume = () => {
-            window.clearInterval(id)
+        const tick = () => {
+            window.clearTimeout(id)
             if (document.hidden) return
-            setNow(Date.now())
-            id = window.setInterval(() => setNow(Date.now()), tickMs)
+            const current = Date.now()
+            setNow(current)
+            // A minute-only display must change on the minute, even after resuming.
+            id = window.setTimeout(tick, tickMs - current % tickMs)
         }
-        resume()
-        document.addEventListener('visibilitychange', resume)
+        tick()
+        document.addEventListener('visibilitychange', tick)
         return () => {
-            window.clearInterval(id)
-            document.removeEventListener('visibilitychange', resume)
+            window.clearTimeout(id)
+            document.removeEventListener('visibilitychange', tick)
         }
     }, [tickMs])
 

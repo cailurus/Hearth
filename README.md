@@ -36,9 +36,12 @@
 - 🎨 **Frosted Glass UI** - Borderless glassmorphism card design with backdrop blur
 
 ### Widgets
+
+Open a widget’s gear menu to choose **1×1**, **1×2** or **2×2** (rows × columns). All eight widgets adapt their contents to the selected footprint. The grid switches between two and four columns as space allows. Long lists scroll inside their cards. Existing RSS heights map to 1×2 for `normal` and 2×2 for `tall`.
+
 - 🌤️ **Weather** - Current weather with a 5-day forecast (Open-Meteo, no API key needed)
 - 💱 **Currency Exchange** - Up to 4 currency pairs with 30-day history sparklines and flag emojis (Frankfurter API)
-- 📰 **RSS Feed** - Aggregate up to 10 RSS/Atom feeds with manual refresh, resizable height
+- 📰 **RSS Feed** - Aggregate up to 10 RSS/Atom feeds with manual refresh
 - 🕐 **World Clock** - Up to 4 configurable timezone clocks
 - 📊 **System Metrics** - CPU, memory, disk, and network monitoring with historical charts (7-day retention)
 - 🐳 **Docker Monitoring** - Container status, resource usage, start/stop/restart actions

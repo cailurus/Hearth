@@ -38,9 +38,9 @@ function CurrencyRow({ pair, from, to, loading, error }: { pair?: CurrencyPair; 
     const toFlag = CURRENCY_FLAGS[to] ?? ''
 
     return (
-        <div className="flex min-w-0 items-center gap-2 text-xs" aria-busy={pending}>
+        <div className="currency-line flex min-w-0 items-center gap-2" aria-busy={pending}>
             {/* Pair label */}
-            <div className="w-[118px] shrink-0">
+            <div className="currency-label min-w-0">
                 <div className="flex items-center gap-0.5 font-medium text-white/90">
                     {fromFlag && <span>{fromFlag}</span>}
                     <span>{from}</span>
@@ -58,7 +58,7 @@ function CurrencyRow({ pair, from, to, loading, error }: { pair?: CurrencyPair; 
             </div>
 
             {/* Sparkline */}
-            <div className="min-w-0 flex-1">
+            <div className="currency-trend min-w-0 flex-1">
                 {hasData ? (
                     <MiniSparkline series={series} />
                 ) : pending ? (
@@ -67,7 +67,7 @@ function CurrencyRow({ pair, from, to, loading, error }: { pair?: CurrencyPair; 
             </div>
 
             {/* Rate and change */}
-            <div className="w-[60px] sm:w-[68px] shrink-0 text-right">
+            <div className="currency-value shrink-0 text-right">
                 <div className={`truncate tabular-nums ${hasData ? 'text-white/90' : 'text-white/50'}`} title={pair?.error}>
                     {hasData ? rate : t(pending ? 'loading' : 'unavailable')}
                 </div>
@@ -112,7 +112,7 @@ export function CurrencyWidget({ data, error, pairs }: CurrencyWidgetProps) {
     }
 
     return (
-        <div className="flex flex-col gap-1.5 sm:gap-2">
+        <div className="currency-list flex flex-col">
             {displayPairs.map((key, i) => {
                 const [from, to] = key.split('-')
                 const pair = items.find((item) => item.from === from && item.to === to)

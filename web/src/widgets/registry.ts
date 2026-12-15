@@ -7,8 +7,7 @@
  *   1. creating <Kind>Widget.tsx that exports `kindWidget = defineWidget(...)`
  *   2. adding the import and tuple entry below
  *
- * `metrics` is intentionally NOT in the registry — its inline rendering
- * + shared-interval polling lives directly in GroupBlock + useWidgets.
+ * GroupBlock passes shared host samples directly to MetricsWidget.
  */
 
 import type { WidgetSpec } from './types'

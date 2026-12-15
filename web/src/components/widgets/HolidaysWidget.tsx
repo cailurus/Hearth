@@ -32,7 +32,7 @@ export function HolidaysWidget({ data, error }: HolidaysWidgetProps) {
     const formatDay = (date: string) => dayFormatter.format(new Date(date + 'T00:00:00Z'))
 
     return (
-        <div className="flex flex-col gap-2 tabular-nums">
+        <div className="holiday-list tabular-nums">
             {items.map((it) => {
                 const label = (lang === 'zh' && it.localName) || it.name
                 const { source, sourceUrl } = getWidgetStatus(it)
@@ -44,21 +44,23 @@ export function HolidaysWidget({ data, error }: HolidaysWidgetProps) {
                 const countdown = it.daysUntil > 0 ? t(it.daysOff ? 'untilBreak' : 'inDays', { days: it.daysUntil }) : t('today')
                 const workdays = it.workdays?.map(withYear).join(lang === 'zh' ? '、' : ', ')
                 return (
-                    <div key={`${it.country}-${it.date}-${it.name}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 text-xs leading-4">
-                        <div className="break-words font-medium text-white/95">
+                    <div key={`${it.country}-${it.date}-${it.name}`} className="holiday-entry">
+                        <div className="holiday-name break-words font-semibold">
                             {sourceUrl ? (
                                 <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:underline focus-visible:underline"
                                     title={source ? t('dataSource', { source }) : undefined}>{label}</a>
                             ) : label}
-                            <span className="text-white/70"> · {it.country}</span>
-                            {it.daysOff && it.daysOff > 1 ? <span> · {t('daysOff', { days: it.daysOff })}</span> : null}
+                            <span className="holiday-country text-white/70"> · {it.country}</span>
+                            {it.daysOff && it.daysOff > 1 ? <span className="holiday-duration"> · {t('daysOff', { days: it.daysOff })}</span> : null}
                             {it.isWorkday && <span className="text-amber-200"> · {t('makeupDay')}</span>}
                         </div>
-                        <div className="text-right text-white/90">{countdown}</div>
-                        <div className="col-span-2 text-[11px] text-white/70">
-                            {start.slice(0, 4)} · {range}
+                        <div className="holiday-countdown" title={countdown}>
+                            {it.daysUntil > 0 ? <><strong>{it.daysUntil}</strong> <span>{t('daysAway', { count: it.daysUntil })}</span></> : t('today')}
+                        </div>
+                        <div className="holiday-dates text-white/75">
+                            <span className="holiday-year">{start.slice(0, 4)} · </span>{range}
                             {it.actualDate && ` · ${t('observedHoliday', { date: withYear(it.actualDate) })}`}
-                            {workdays && <span className="text-amber-200"> · {t('makeupDays', { dates: workdays })}</span>}
+                            {workdays && <span className="holiday-workdays text-amber-200">{t('makeupDays', { dates: workdays })}</span>}
                         </div>
                     </div>
                 )

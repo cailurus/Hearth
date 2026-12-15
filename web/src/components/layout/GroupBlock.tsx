@@ -4,19 +4,21 @@
 
 import { memo, useState, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Cog, Cpu, Download, HardDrive, MemoryStick, Trash2, Upload } from 'lucide-react'
+import { Cog, Trash2 } from 'lucide-react'
 import type { AppItem } from '../../types'
 import { AppIcon } from '../cards/AppIcon'
 import { DockerBadge } from '../cards/DockerBadge'
 import type { AppStatusItem } from '../../hooks/useAppStatus'
 import { StatusDot } from '../ui/StatusDot'
-import { Spinner } from '../ui/Spinner'
+import { MetricsWidget } from '../widgets/MetricsWidget'
 import { WidgetBoundary } from '../ui'
 import { WidgetStatusFooter } from '../ui/WidgetStatusFooter'
 import { useWidgetData } from '../../contexts/WidgetDataContext'
 import { WIDGET_LABEL_KEYS } from '../../utils/constants'
 
-import { safeParseJSON, widgetKindFromUrl, formatBytesPerSec, formatGiB, shortenCpuModelName, isSystemGroup, isWidgetItem } from '../../utils'
+import { safeParseJSON, widgetKindFromUrl } from '../../utils'
+import { widgetSizeFor } from '../../widgets/layout'
+import '../widgets/widgets.css'
 import { getWidget } from '../../widgets/registry'
 
 const noop = () => {}
@@ -41,7 +43,6 @@ interface GroupBlockProps {
 function GroupBlockImpl({
     groupId,
     name,
-    groupKind,
     items,
     isAdmin,
     onAdd,
@@ -83,8 +84,7 @@ function GroupBlockImpl({
         setRenaming(false)
     }, [renameValue, name, groupId, onRenameGroup])
 
-    const isSysGroup = isSystemGroup(groupKind, name)
-    const isSystemWidgetsOnly = isSysGroup && items.length > 0 && items.every((it) => isWidgetItem(it.url))
+    const hasWidgets = items.some(item => widgetKindFromUrl(item.url) !== null)
 
     const dragItems = items
 
@@ -102,7 +102,7 @@ function GroupBlockImpl({
     }
 
     return (
-        <div className="group">
+        <div className={hasWidgets ? 'group widget-region' : 'group'}>
             <div className="mb-3 flex items-center gap-2">
                 {renaming ? (
                     <input
@@ -154,8 +154,8 @@ function GroupBlockImpl({
             </div>
             <div
                 className={
-                    isSystemWidgetsOnly
-                        ? 'grid grid-cols-2 gap-3 lg:grid-cols-3'
+                    hasWidgets
+                        ? 'widget-grid'
                         : 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4'
                 }
             >
@@ -166,23 +166,7 @@ function GroupBlockImpl({
                         const widget = widgetKindFromUrl(a.url)
                         if (widget) {
                             const cfg = safeParseJSON(a.description)
-                            // Widget card spans - responsive grid layout
-                            const widgetCardClass =
-                                isSystemWidgetsOnly
-                                    ? 'col-span-2 sm:col-span-1'  // All widgets: full width on mobile, 1 col on tablet+
-                                    : widget === 'timezones'
-                                        ? 'col-span-2 sm:col-span-3 lg:col-span-2'
-                                        : widget === 'metrics' || widget === 'docker'
-                                            ? 'col-span-2 sm:col-span-1'
-                                            : ''
-
-                            // Let dated rows grow to fit wrapped names and makeup days.
-                            const isRssTall = widget === 'rss' && cfg?.size === 'tall'
-                            const fitRows = widget === 'holidays' || widget === 'currency' || widget === 'weather'
-                            const widgetHeightClass = isRssTall ? 'h-[492px] row-span-2' : 'min-h-[240px]'
-                            const bodyClass = fitRows ? 'flex-auto' : 'min-h-0 flex-1 [contain:size] overflow-x-hidden overflow-y-auto scrollbar-thin'
-
-                            const widgetPadClass = 'p-4'
+                            const size = widgetSizeFor(widget, cfg?.size)
 
                             // When being dragged, show a ghost placeholder
                             const isDragging = draggingId === a.id
@@ -191,7 +175,8 @@ function GroupBlockImpl({
                             return (
                                 <div
                                     key={a.id}
-                                    className={`group/card relative flex flex-col overflow-hidden rounded-2xl bg-black/45 backdrop-blur-md ${widgetPadClass} transition-all duration-200 ease-out ${widgetCardClass} ${widgetHeightClass} ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-30 border-2 border-dashed border-white/20 bg-black/20' : isDropTarget ? 'ring-2 ring-white/30 scale-[1.02]' : 'hover:bg-black/50 hover:shadow-lg hover:shadow-black/10'}`}
+                                    data-widget={widget} data-size={size}
+                                    className={`widget-card group/card relative flex flex-col overflow-hidden ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-30' : isDropTarget ? 'ring-2 ring-white/70' : ''}`}
                                     draggable={isAdmin}
                                     onDragStart={(e) => {
                                         if (!isAdmin) return
@@ -251,7 +236,7 @@ function GroupBlockImpl({
                                     }}
                                 >
                                     {isAdmin ? (
-                                        <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover/card:opacity-100">
+                                        <div className="widget-actions absolute z-10 flex opacity-0 transition-opacity group-hover/card:opacity-100 focus-within:opacity-100">
                                             <button
                                                 className="rounded-lg bg-black/50 p-1 text-white/80 backdrop-blur-sm hover:bg-black/70 hover:text-white"
                                                 aria-label="edit"
@@ -276,64 +261,17 @@ function GroupBlockImpl({
                                             </button>
                                         </div>
                                     ) : null}
-                                    <div className="mb-3 truncate whitespace-nowrap text-sm font-semibold leading-tight text-white/90">
+                                    <div className="widget-title truncate font-semibold">
                                         {WIDGET_LABEL_KEYS[widget] ? t(WIDGET_LABEL_KEYS[widget] as never) : widget}
                                     </div>
-                                    <div className={`min-w-0 ${bodyClass}`}>
+                                    <div className="widget-body min-h-0 min-w-0 flex-1 overflow-auto scrollbar-thin">
                                         <WidgetBoundary
                                             key={widget}
                                             fallbackLabel={t('common:widgetError')}
                                             retryLabel={t('common:retry')}
                                         >
                                         {widget === 'metrics' ? (
-                                            // Carve-out: metrics renders inline (cpu/mem/disk/net rows) and
-                                            // shares one polling interval across all metrics widget instances —
-                                            // doesn't fit the registry shape.
-                                            metrics ? (
-                                                <div className="space-y-2 sm:space-y-3 text-[11px] sm:text-xs text-white/85 overflow-hidden">
-                                                    {cfg?.showCpu !== false ? (
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className="flex items-center gap-1.5 sm:gap-2 shrink-0"><Cpu className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white/70" />CPU</span>
-                                                            <span className="text-right min-w-0 truncate">
-                                                                {metrics.cpuModel ? <span className="mr-1">{shortenCpuModelName(metrics.cpuModel)} ·</span> : null}
-                                                                <span className="tabular-nums">{metrics.unavailable?.includes('cpu') ? '—' : `${metrics.cpuPercent.toFixed(1)}%`}</span>
-                                                            </span>
-                                                        </div>
-                                                    ) : null}
-                                                    {cfg?.showMem !== false ? (
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className="flex items-center gap-1.5 sm:gap-2 shrink-0"><MemoryStick className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white/70" />{t('widgets:memory')}</span>
-                                                            <span className="tabular-nums text-right min-w-0 truncate">
-                                                                {metrics.unavailable?.includes('memory') ? '—' : `${formatGiB(metrics.memUsed)}/${formatGiB(metrics.memTotal)} · ${metrics.memPercent.toFixed(0)}%`}
-                                                            </span>
-                                                        </div>
-                                                    ) : null}
-                                                    {cfg?.showDisk !== false ? (
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className="flex items-center gap-1.5 sm:gap-2 shrink-0"><HardDrive className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white/70" />{t('widgets:disk')}</span>
-                                                            <span className="tabular-nums text-right min-w-0 truncate">
-                                                                {metrics.unavailable?.includes('disk') ? '—' : `${formatGiB(metrics.diskUsed)}/${formatGiB(metrics.diskTotal)} · ${metrics.diskPercent.toFixed(0)}%`}
-                                                            </span>
-                                                        </div>
-                                                    ) : null}
-                                                    {cfg?.showNet !== false ? (
-                                                        <>
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <span className="flex items-center gap-1.5 sm:gap-2 text-white/85 shrink-0"><Upload className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white/70" />{t('widgets:upload')}</span>
-                                                                <span className="tabular-nums">{netRate ? formatBytesPerSec(netRate.upBps) : '—'}</span>
-                                                            </div>
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <span className="flex items-center gap-1.5 sm:gap-2 text-white/85 shrink-0"><Download className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white/70" />{t('widgets:download')}</span>
-                                                                <span className="tabular-nums">{netRate ? formatBytesPerSec(netRate.downBps) : '—'}</span>
-                                                            </div>
-                                                        </>
-                                                    ) : null}
-                                                </div>
-                                            ) : metricsErr ? (
-                                                <div className="flex h-full items-center justify-center text-xs text-white/60">{t('widgets:unavailable')}</div>
-                                            ) : (
-                                                <div className="flex h-full items-center justify-center"><Spinner size="sm" className="border-white/40" /></div>
-                                            )
+                                            <MetricsWidget data={metrics} error={metricsErr} config={cfg} netRate={netRate} />
                                         ) : (() => {
                                             const spec = getWidget(widget)
                                             if (!spec) return null

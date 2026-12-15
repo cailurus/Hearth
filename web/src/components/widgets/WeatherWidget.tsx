@@ -60,32 +60,24 @@ export function WeatherWidget({ data, error, cityName }: WeatherWidgetProps) {
     const daily = (Array.isArray(data.daily) ? data.daily : []).slice(0, 5)
 
     return (
-        <div className="flex flex-col gap-2">
-            {/* Current weather - responsive layout */}
-            <div className="grid grid-cols-5 gap-1.5 items-center">
-                <div className="flex items-center justify-center">
-                    <WeatherGlyph code={data.weatherCode} windKph={data.windSpeedKph} size={44} />
-                </div>
-                <div className="col-span-4 min-w-0 flex flex-col justify-center">
-                    <div className="truncate text-sm font-semibold text-white">{city || t('configuredLocation')}</div>
-                    <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-white/80">
-                        <span className="text-lg sm:text-xl font-semibold text-white">{data.temperatureC.toFixed(1)}°C</span>
-                        <span className="text-xs sm:text-sm text-white/70">{cond}</span>
-                        <span className="text-xs sm:text-sm text-white/70 whitespace-nowrap">{t('wind')} {data.windSpeedKph.toFixed(1)} km/h</span>
-                    </div>
-                </div>
+        <div className="weather-content tabular-nums">
+            <div className="current-weather">
+                <div className="weather-place truncate font-medium">{city || t('configuredLocation')}</div>
+                <div className="weather-temperature">{data.temperatureC.toFixed(1)}°C</div>
+                <div className="weather-condition">{cond} <span className="text-white/75"><i className="wind-divider">· </i>{t('wind')} {data.windSpeedKph.toFixed(1)} km/h</span></div>
+                <WeatherGlyph code={data.weatherCode} windKph={data.windSpeedKph} size={52} />
             </div>
 
             {/* 5-day forecast - responsive */}
             {daily.length ? (
-                <div className="grid grid-cols-5 gap-1">
+                <div className="weather-forecast">
                     {daily.map((d) => (
-                        <div key={d.date} className="flex flex-col items-center gap-0.5 text-center">
-                            <div className="text-[11px] leading-tight text-white/75">{weekdayLabel(d.date, lang)}</div>
+                        <div key={d.date} className="forecast-day">
+                            <div className="text-white/80">{weekdayLabel(d.date, lang)}</div>
                             <WeatherGlyph code={d.weatherCode ?? 0} windKph={0} size={32} />
-                            <div className="tabular-nums text-[11px] leading-tight text-white/80">
+                            <div className="forecast-temperatures">
                                 <span className="text-white/90">{Math.round(d.tempMaxC)}°</span>
-                                <span className="text-white/75">/{Math.round(d.tempMinC)}°</span>
+                                <span className="text-white/75"><span className="range-divider">/</span>{Math.round(d.tempMinC)}°</span>
                             </div>
                         </div>
                     ))}

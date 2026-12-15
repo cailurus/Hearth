@@ -4,6 +4,7 @@
 
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { usePendingSave } from './usePendingSave'
+import { widgetSizeFor, type WidgetSize } from '../widgets/layout'
 import { apiGet, apiPost, apiPut } from '../api'
 import type { AppItem, GeocodeResult, IconResolve, WeatherSettings } from '../types'
 import {
@@ -98,8 +99,8 @@ export interface WidgetEditorResult {
     // RSS
     rssFeeds: string[]
     setRssFeeds: React.Dispatch<React.SetStateAction<string[]>>
-    rssSize: 'normal' | 'tall'
-    setRssSize: (v: 'normal' | 'tall') => void
+    widgetSize: WidgetSize
+    setWidgetSize: (size: WidgetSize) => void
     // Currency
     cPairs: string[]
     setCPairs: React.Dispatch<React.SetStateAction<string[]>>
@@ -157,7 +158,7 @@ export function useWidgetEditor({
 
     // RSS
     const [rssFeeds, setRssFeeds] = useState<string[]>([])
-    const [rssSize, setRssSize] = useState<'normal' | 'tall'>('normal')
+    const [widgetSize, setWidgetSize] = useState<WidgetSize>('wide')
 
     // Currency
     const [cPairs, setCPairs] = useState<string[]>(['USD-CNY', 'EUR-JPY', 'GBP-USD', 'EUR-USD'])
@@ -233,6 +234,7 @@ export function useWidgetEditor({
         if (widgetType) {
             setWidgetKind(widgetType)
             const cfg = safeParseJSON(item.description)
+            setWidgetSize(widgetSizeFor(widgetType, cfg?.size))
             if (widgetType === 'weather') {
                 const location = widgetWeather(cfg, widgetQueryFromUrl(item.url), { city: '' })
                 setWLocation(location)
@@ -266,7 +268,6 @@ export function useWidgetEditor({
             if (widgetType === 'rss') {
                 const feeds = Array.isArray(cfg?.feeds) ? (cfg?.feeds as unknown[]).map((x) => String(x ?? '').trim()).filter(Boolean) : []
                 setRssFeeds(feeds)
-                setRssSize(cfg?.size === 'tall' ? 'tall' : 'normal')
             }
         } else {
             setWidgetKind(null)
@@ -279,10 +280,11 @@ export function useWidgetEditor({
     const autoDescription = (() => {
         switch (widgetKind) {
             case 'metrics': return JSON.stringify({
-                showCpu: mShowCpu, showMem: mShowMem, showDisk: mShowDisk, showNet: mShowNet, refreshSec: mRefreshSec,
+                showCpu: mShowCpu, showMem: mShowMem, showDisk: mShowDisk, showNet: mShowNet, refreshSec: mRefreshSec, size: widgetSize,
             })
-            case 'holidays': return JSON.stringify({ countries: normalizeCountryCodes(hCountryCodes) })
-            case 'docker': return JSON.stringify({ refreshSec: dRefreshSec })
+            case 'holidays': return JSON.stringify({ countries: normalizeCountryCodes(hCountryCodes), size: widgetSize })
+            case 'docker': return JSON.stringify({ refreshSec: dRefreshSec, size: widgetSize })
+            case 'notes': return JSON.stringify({ size: widgetSize })
             default: return null
         }
     })()
@@ -320,7 +322,6 @@ export function useWidgetEditor({
         const clocksSnapshot = tzClocks.map((c) => ({ ...c }))
         const cPairsSnapshot = [...cPairs]
         const rssFeedsSnapshot = [...rssFeeds]
-        const rssSizeSnapshot = rssSize
         setWidgetSaving(true)
         setEditErr(null)
 
@@ -330,7 +331,8 @@ export function useWidgetEditor({
             let description: string | null = null
 
             if (kind === 'weather') {
-                description = JSON.stringify(locationSnapshot.city ? { ...locationSnapshot, followDefault: false } : { followDefault: true })
+                const location = locationSnapshot.city ? { ...locationSnapshot, followDefault: false } : { followDefault: true }
+                description = JSON.stringify({ ...location, size: widgetSize })
             } else if (kind === 'timezones') {
                 const resolved = await Promise.all(clocksSnapshot.map(async (clock, index) => {
                     const city = clock.city.trim()
@@ -343,13 +345,13 @@ export function useWidgetEditor({
                     }
                     return { city: result.city || city, timezone: result.timezone }
                 }))
-                description = JSON.stringify({ clocks: resolved })
+                description = JSON.stringify({ clocks: resolved, size: widgetSize })
             } else if (kind === 'currency') {
                 const pairs = cPairsSnapshot.map((p) => p.trim().toUpperCase()).filter(Boolean)
-                description = JSON.stringify({ pairs })
+                description = JSON.stringify({ pairs, size: widgetSize })
             } else if (kind === 'rss') {
                 const feeds = rssFeedsSnapshot.map((f) => f.trim()).filter(Boolean)
-                description = JSON.stringify({ feeds, size: rssSizeSnapshot })
+                description = JSON.stringify({ feeds, size: widgetSize })
             }
 
             if (description == null) return
@@ -371,65 +373,46 @@ export function useWidgetEditor({
         } finally {
             setWidgetSaving(false)
         }
-    }, [editItem, widgetKind, lang, wCity, wLocation, tzClocks, cPairs, rssFeeds, rssSize, closeEditDialog, reload])
+    }, [editItem, widgetKind, lang, wCity, wLocation, tzClocks, cPairs, rssFeeds, widgetSize, closeEditDialog, reload])
 
-    // ── saveItem (form submit for non-widget or widget form) ──────
+    // ── saveItem (links only) ──────
     const saveItem = useCallback(async (e: FormEvent) => {
         e.preventDefault()
         if (!isAdmin || !editItem) return
         setEditErr(null)
 
-        const isWidget = editItem.url.startsWith('widget:')
-        const name = isWidget ? editItem.name : editName.trim()
-        if (!name) return
-
-        const url = isWidget ? editItem.url : editUrl.trim()
-        if (!url) return
-
-        let description: string | null = null
-        if (isWidget && widgetKind) {
-            if (widgetKind === 'weather') {
-                description = JSON.stringify({
-                    ...wLocation,
-                    city: wCity.trim(),
-                })
-            } else if (widgetKind === 'timezones') {
-                return handleSaveWidget()
-            } else if (widgetKind === 'metrics') {
-                description = JSON.stringify({ showCpu: !!mShowCpu, showMem: !!mShowMem, showDisk: !!mShowDisk, showNet: !!mShowNet, refreshSec: mRefreshSec })
-            }
-        } else if (!isWidget) {
-            description = editDesc || null
-        }
+        if (widgetKind) return
+        const name = editName.trim()
+        const url = editUrl.trim()
+        if (!name || !url) return
+        const description = editDesc || null
 
         let iconPath: string | null = editItem.iconPath
         let iconSource: string | null = editItem.iconSource
 
-        if (!isWidget) {
-            if (editIconMode === 'lucide' && editLucideIcon) {
-                iconPath = `lucide:${editLucideIcon}`
-                iconSource = 'lucide'
-            } else {
-                setIconResolving(true)
-                try {
-                    if (editIconMode === 'auto') {
-                        if (fetchedIconResult) {
-                            iconPath = fetchedIconResult.iconPath
-                            iconSource = fetchedIconResult.iconSource
-                        } else {
-                            const res = await apiPost<IconResolve>('/api/icon/resolve', { url, refresh: true })
-                            iconPath = res.iconPath || null
-                            iconSource = res.iconSource || null
-                        }
-                    } else if (editIconMode === 'url' && editIconUrl.trim()) {
-                        iconPath = editIconUrl.trim()
-                        iconSource = 'url'
+        if (editIconMode === 'lucide' && editLucideIcon) {
+            iconPath = `lucide:${editLucideIcon}`
+            iconSource = 'lucide'
+        } else {
+            setIconResolving(true)
+            try {
+                if (editIconMode === 'auto') {
+                    if (fetchedIconResult) {
+                        iconPath = fetchedIconResult.iconPath
+                        iconSource = fetchedIconResult.iconSource
+                    } else {
+                        const res = await apiPost<IconResolve>('/api/icon/resolve', { url, refresh: true })
+                        iconPath = res.iconPath || null
+                        iconSource = res.iconSource || null
                     }
-                } catch {
-                    // keep existing icon if resolve fails
-                } finally {
-                    setIconResolving(false)
+                } else if (editIconMode === 'url' && editIconUrl.trim()) {
+                    iconPath = editIconUrl.trim()
+                    iconSource = 'url'
                 }
+            } catch {
+                // keep existing icon if resolve fails
+            } finally {
+                setIconResolving(false)
             }
         }
 
@@ -447,7 +430,7 @@ export function useWidgetEditor({
         } catch (e2) {
             setEditErr(e2 instanceof Error ? e2.message : 'failed')
         }
-    }, [isAdmin, editItem, editName, editDesc, editUrl, editIconMode, editIconUrl, editLucideIcon, fetchedIconResult, widgetKind, wCity, wLocation, handleSaveWidget, mShowCpu, mShowMem, mShowDisk, mShowNet, mRefreshSec, updateApp, closeEditDialog])
+    }, [isAdmin, editItem, editName, editDesc, editUrl, editIconMode, editIconUrl, editLucideIcon, fetchedIconResult, widgetKind, updateApp, closeEditDialog])
 
     // ── return ────────────────────────────────────────────────────
     return {
@@ -499,8 +482,8 @@ export function useWidgetEditor({
         setDRefreshSec,
         rssFeeds,
         setRssFeeds,
-        rssSize,
-        setRssSize,
+        widgetSize,
+        setWidgetSize,
         cPairs,
         setCPairs,
         openEditItem,

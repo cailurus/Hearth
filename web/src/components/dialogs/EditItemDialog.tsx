@@ -9,6 +9,7 @@ import { Spinner } from '../ui/Spinner'
 import { CityPicker } from '../pickers/CityPicker'
 import { HolidayCountryTags } from '../pickers/HolidayCountryTags'
 import { MetricsHistoryPanel } from '../widgets/MetricsHistoryPanel'
+import { widgetSizes, type WidgetSize } from '../../widgets/layout'
 import { IconPicker, LucideIconDisplay } from '../ui/IconPicker'
 import { Image as ImageIcon, Loader2 } from 'lucide-react'
 import type { AppItem, GeocodeResult } from '../../types'
@@ -71,8 +72,8 @@ interface EditItemDialogProps {
     // RSS
     rssFeeds: string[]
     setRssFeeds: React.Dispatch<React.SetStateAction<string[]>>
-    rssSize: 'normal' | 'tall'
-    setRssSize: (v: 'normal' | 'tall') => void
+    widgetSize: WidgetSize
+    setWidgetSize: (size: WidgetSize) => void
     // Currency
     cPairs: string[]
     setCPairs: React.Dispatch<React.SetStateAction<string[]>>
@@ -128,8 +129,8 @@ export function EditItemDialog({
     setDRefreshSec,
     rssFeeds,
     setRssFeeds,
-    rssSize,
-    setRssSize,
+    widgetSize,
+    setWidgetSize,
     cPairs,
     setCPairs,
 }: EditItemDialogProps) {
@@ -158,7 +159,6 @@ export function EditItemDialog({
             onClose={onClose}
             closeText={t('common:close')}
             maxWidthClass="max-w-lg"
-            containerClassName="items-start pt-[18vh] sm:pt-[22vh]"
         >
             {editErr ? <div className="mb-3 rounded-lg border border-white/10 bg-black/40 p-3 text-sm">{editErr}</div> : null}
             {editItem ? (
@@ -172,6 +172,23 @@ export function EditItemDialog({
                     }}
                     className="space-y-4"
                 >
+                    {widgetKind && (
+                        <fieldset disabled={widgetSaving}>
+                            <legend className="mb-2 text-sm font-semibold">{t('widgets:widgetSize')}</legend>
+                            <div className="grid grid-cols-3 gap-2">
+                                {(Object.keys(widgetSizes) as WidgetSize[]).map(size => (
+                                    <label key={size} className="cursor-pointer">
+                                        <input type="radio" className="peer sr-only" name="widget-size" value={size}
+                                            checked={widgetSize === size} onChange={() => setWidgetSize(size)} />
+                                        <span className="flex min-h-14 items-center justify-center gap-2 rounded-xl bg-white/10 text-sm text-white/85 hover:bg-white/15 peer-checked:bg-white peer-checked:text-black peer-focus-visible:outline peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white">
+                                            <span aria-hidden="true" className="widget-size-preview" data-size={size} />
+                                            {widgetSizes[size]}
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+                    )}
                     {editItem.url.startsWith('widget:') ? null : (
                         <label className="block text-sm">
                             <div className="mb-1 text-white/70">{t('common:title')}</div>
@@ -275,19 +292,6 @@ export function EditItemDialog({
                             <div className="space-y-4">
                                 <div className="rounded-xl border border-white/10 bg-black/40 p-3">
                                     <div className="mb-2 text-sm font-semibold text-white/80">{t('widgets:rss')}</div>
-                                    <div className="mb-3">
-                                        <div className="mb-1 text-sm text-white/70">{t('widgets:rssSize')}</div>
-                                        <div className="flex gap-1.5">
-                                            <button type="button" onClick={() => setRssSize('normal')}
-                                                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${rssSize === 'normal' ? 'bg-white/20 text-white' : 'bg-white/5 text-white/50 hover:bg-white/10'}`}>
-                                                {t('widgets:rssSizeNormal')}
-                                            </button>
-                                            <button type="button" onClick={() => setRssSize('tall')}
-                                                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${rssSize === 'tall' ? 'bg-white/20 text-white' : 'bg-white/5 text-white/50 hover:bg-white/10'}`}>
-                                                {t('widgets:rssSizeTall')}
-                                            </button>
-                                        </div>
-                                    </div>
                                     <div className="space-y-2">
                                         {rssFeeds.map((feed, idx) => (
                                             <div key={idx} className="flex gap-2">

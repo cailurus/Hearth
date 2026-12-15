@@ -2,7 +2,7 @@
  * Hook for managing video background download and state
  */
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 
 // Video is stored in public/assets/videos/rain.mp4
 // Docker installations can mount a local MP4 at the same path.
@@ -161,7 +161,8 @@ export function useVideoBackground(enabled: boolean): VideoBackgroundState {
         }
     }, [enabled, attempt])
 
-    useEffect(() => {
+    // Register before the fallback paints so an immediate reconnect reaches us.
+    useLayoutEffect(() => {
         if (!enabled || !error) return
         const retry = () => {
             if (document.hidden) return

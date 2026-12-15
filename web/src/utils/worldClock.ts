@@ -19,8 +19,10 @@ export function tzDeltaMeta(now: number, localTz: string, otherTz: string) {
         const hoursPart = String(Math.floor(minutes / 60)).padStart(2, '0')
         const minutesPart = String(minutes % 60).padStart(2, '0')
         const day = Math.floor(other / 1440) - Math.floor(local / 1440)
-        const hour = new Date(other * 60000).getUTCHours()
-        return { day, offsetLabel: `${sign}${hoursPart}:${minutesPart}`, isDay: hour >= 7 && hour <= 18 }
+        const wallClock = new Date(other * 60000)
+        const hour = wallClock.getUTCHours()
+        const time = wallClock.toISOString().slice(11, 16)
+        return { day, time, offsetLabel: `${sign}${hoursPart}:${minutesPart}`, isDay: hour >= 7 && hour <= 18 }
     } catch {
         return null
     }

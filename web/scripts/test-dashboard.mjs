@@ -39,6 +39,7 @@ async function exerciseDashboard() {
         { id: 'follow', groupId: 'sys', name: 'Default city', url: 'widget:weather', description: '{"followDefault":true}' },
         { id: 'calendar', groupId: 'sys', name: 'Holidays', url: 'widget:holidays?c=CN#today' },
         { id: 'clocks', groupId: 'sys', name: 'World clock', url: 'widget:timezones', description: '{"clocks":[]}' },
+        { id: 'rss', groupId: 'sys', name: 'RSS', url: 'widget:rss', description: '{"size":"tall","feeds":["https://example.org/feed"]}' },
     ].map((app, sortOrder) => ({ ...app, sortOrder }))
     let settings = {
         language: 'en', siteTitle: 'Fixture', greeting: { enabled: false },
@@ -53,7 +54,9 @@ async function exerciseDashboard() {
     let statusCalls = 0
     let metricsCalls = 0
     let backgroundCalls = 0
-    let savedInterval = 0
+    let savedMetrics
+    let rssCalls = 0
+    let rssWrites = 0
     let previewed = false
     const cities = new Set()
     let calendarQuery
@@ -98,8 +101,15 @@ async function exerciseDashboard() {
                     rejectFirstEdit = false
                     return json({ error: 'Test write failure' }, 503)
                 }
-                savedInterval = JSON.parse(JSON.parse(options.body).description).refreshSec
+                savedMetrics = JSON.parse(JSON.parse(options.body).description)
                 return json({ ok: true })
+            case '/api/apps/rss':
+                rssWrites++
+                apps.find(app => app.id === 'rss').description = JSON.parse(options.body).description
+                return json({ ok: true })
+            case '/api/widgets/rss':
+                rssCalls++
+                return json({ items: [{ title: 'Fixture story', link: 'https://example.org/story' }] })
             case '/api/widgets/weather': {
                 const city = url.searchParams.get('city')
                 cities.add(city)
@@ -162,6 +172,44 @@ async function exerciseDashboard() {
     delayed = false
     window.dispatchEvent(new Event('online'))
     await wait(() => text('First note'), 'Admin did not reload notes')
+    const card = kind => find(`[data-widget="${kind}"]`)
+    const gap = parseFloat(getComputedStyle(find('.widget-grid')).columnGap)
+    const square = card('notes').getBoundingClientRect()
+    const wide = card('timezones').getBoundingClientRect()
+    const large = card('holidays').getBoundingClientRect()
+    const near = (a, b) => Math.abs(a - b) < 1
+    check(square.width > 0 && near(square.width, square.height), 'Small card must be square')
+    check(near(wide.width, 2 * square.width + gap) && near(wide.height, square.height), 'World clock lost its 1×2 footprint')
+    check(near(large.width, wide.width) && near(large.height, large.width), 'Holiday card must cover 2×2 cells')
+    const clockBody = card('timezones').querySelector('.widget-body')
+    check(clockBody.querySelectorAll('.clock-time').length === 4, 'Expected four digital times')
+    const lastClock = clockBody.querySelector('.city-clock:last-child .clock-details').getBoundingClientRect()
+    check(wide.bottom - lastClock.bottom < wide.height * 0.2, 'World clock left excessive blank space below the cities')
+    check(clockBody.scrollHeight <= clockBody.clientHeight + 1 && clockBody.scrollWidth <= clockBody.clientWidth + 1,
+        'World clock should fit without scrolling')
+
+    const editFeed = async size => {
+        card('rss').querySelector('[aria-label=edit]').click()
+        await wait(() => find('[name=widget-size]:checked')?.value === size, 'RSS size missing on open')
+    }
+    await wait(() => text('Fixture story'), 'RSS failed to load')
+    const callsBeforeResize = rssCalls
+    check(card('rss').dataset.size === 'large', 'Legacy tall RSS card lost its height')
+    await editFeed('large')
+    find('[name=widget-size][value=small]').click()
+    find('[aria-label=close]').click()
+    await wait(() => !find('[role=dialog]'), 'Cancelled feed editor remained open')
+    check(rssWrites === 0 && card('rss').dataset.size === 'large', 'Closing saved unconfirmed RSS changes')
+    await editFeed('large')
+    find('[name=widget-size][value=wide]').click()
+    button('Save').click()
+    await wait(() => !find('[role=dialog]') && card('rss').dataset.size === 'wide', 'RSS resize failed')
+    const savedFeed = JSON.parse(apps.find(app => app.id === 'rss').description)
+    check(savedFeed.feeds[0] === 'https://example.org/feed' && rssWrites === 1 && rssCalls === callsBeforeResize,
+        'Resizing replaced the feed or reloaded its data')
+    await editFeed('wide')
+    find('[aria-label=close]').click()
+    await wait(() => !find('[role=dialog]'), 'Feed editor did not close')
     find('[aria-label=edit]').click()
     await wait(() => find('[role=dialog] select'), 'Metrics editor did not open')
     check(find('[role=dialog] select').value === '5', 'Wrong default metrics interval')
@@ -170,12 +218,14 @@ async function exerciseDashboard() {
     check(rejectFirstEdit, 'Opening the editor wrote unnecessary defaults')
     find('[aria-label=edit]').click()
     await wait(() => find('[role=dialog] select'), 'Metrics editor did not reopen')
+    find('[name=widget-size][value=small]').click()
     change(find('[role=dialog] select'), '10')
     await sleep(50)
     find('[aria-label=close]').click()
     await wait(() => text('Test write failure') && find('[role=dialog]'), 'Failed save closed the editor')
     find('[aria-label=close]').click()
-    await wait(() => savedInterval === 10 && !find('[role=dialog]'), 'Fast close lost the metrics interval')
+    await wait(() => savedMetrics?.refreshSec === 10 && savedMetrics.size === 'small' && !find('[role=dialog]'),
+        'Fast close or retry lost the metrics interval or size')
     find('[aria-label=settings]').click()
     await wait(() => button('Background'), 'Settings did not open')
     button('Background').click()
@@ -187,9 +237,17 @@ async function exerciseDashboard() {
     const oldImage = find('img[alt=background]').src
     imageTimers.at(-1)()
     await wait(() => find('img[alt=background]').src !== oldImage, 'Timer missed image revalidation')
+    // Reconnect as soon as the fallback is visible, before the next polling tick.
+    let reconnected = false
+    const fallback = new MutationObserver(() => {
+        if (videoAttempts < 2 || !find('img[alt=background]')) return
+        fallback.disconnect()
+        reconnected = true
+        window.dispatchEvent(new Event('online'))
+    })
+    fallback.observe(find('img[alt=background]').parentElement, { childList: true })
     change(provider, 'default_video')
-    await wait(() => videoAttempts >= 2 && find('img[alt=background]'), 'Video failure did not fall back')
-    window.dispatchEvent(new Event('online'))
+    await wait(() => reconnected, 'Video failure did not fall back')
     await wait(() => videoAttempts >= 4, 'Video did not retry on reconnect')
     button('General').click()
     await wait(() => find('fieldset input'), 'General settings missing')

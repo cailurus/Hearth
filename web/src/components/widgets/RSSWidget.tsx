@@ -57,22 +57,20 @@ export function RSSWidget({ data, error, lang }: RSSWidgetProps) {
     }
 
     return (
-        <div className="scrollbar-thin -mr-1 flex h-full flex-col gap-2.5 overflow-y-auto pr-1">
+        <div className="feed-list">
             {items.map((item, i) => (
-                <div key={`${item.link}-${i}`} className="min-w-0 shrink-0">
-                    <a
+                <a key={`${item.link}-${i}`}
                         href={item.link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="line-clamp-2 break-words text-[12px] leading-snug text-white/85 hover:text-white sm:text-[13px]"
+                        className="feed-story"
                         title={item.title}
-                    >
-                        {item.title}
-                    </a>
-                    <div className="mt-0.5 truncate text-[11px] text-white/75">
+                >
+                    <span className="feed-title line-clamp-2 break-words">{item.title}</span>
+                    <span className="feed-byline truncate text-white/75">
                         {[item.source, timeAgo(item.publishedAt, lang)].filter(Boolean).join(' · ')}
-                    </div>
-                </div>
+                    </span>
+                </a>
             ))}
         </div>
     )
