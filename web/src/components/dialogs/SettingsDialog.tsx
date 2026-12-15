@@ -193,7 +193,7 @@ export function SettingsDialog({
                                             return next
                                         })
                                     }
-                                    className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none"
+                                    className="dark-select w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
                                 >
                                     <option value="zh">{t('settings:languageChinese')}</option>
                                     <option value="en">{t('settings:languageEnglish')}</option>
@@ -354,7 +354,7 @@ export function SettingsDialog({
                                                 return next
                                             })
                                         }
-                                        className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none"
+                                        className="dark-select w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
                                     >
                                         <option value="default">{t('settings:bgDefault')}</option>
                                         <option value="default_video">{t('settings:bgDefaultVideo')}</option>
@@ -377,7 +377,7 @@ export function SettingsDialog({
                                                     return next
                                                 })
                                             }
-                                            className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none"
+                                            className="dark-select w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
                                         >
                                             <option value="0">{t('settings:bgManual')}</option>
                                             <option value="1h">{t('settings:bgHour1')}</option>
