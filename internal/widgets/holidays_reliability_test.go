@@ -42,7 +42,7 @@ func TestHolidayOfflineBundled2026AndDayChanges(t *testing.T) {
 		return nil, errors.New("offline fixture")
 	})
 	first, err := UpcomingPublicHolidays(context.Background(), []string{"cn"}, time.Date(2026, 9, 24, 23, 0, 0, 0, time.UTC), 3)
-	if err != nil || len(first.Items) != 2 || first.Items[0].Date != "2026-09-25" ||
+	if err != nil || len(first.Items) != 3 || first.Items[0].Date != "2026-09-25" ||
 		first.Items[0].DaysUntil != 1 || first.Items[0].Source != "holiday-cn" || first.Items[0].SourceURL == "" {
 		t.Fatalf("bundled offline calendar unavailable: %+v, %v", first, err)
 	}
@@ -66,22 +66,51 @@ func TestHolidayOfflineBundled2026AndDayChanges(t *testing.T) {
 	}
 }
 
+func TestOfflineHolidayLocalMidnightAndNewYear(t *testing.T) {
+	resetHolidayFixtureCache(t)
+	useFeedFixtureTransport(t, func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("offline")
+	})
+	for _, year := range []int{2026, 2027} {
+		if seeded, err := ensureBundledChinaYear(year); err != nil || !seeded {
+			t.Fatalf("offline %d: %v", year, err)
+		}
+	}
+	zone := time.FixedZone("UTC+8", 8*3600)
+	for _, tc := range []struct {
+		now  time.Time
+		date string
+		days int
+	}{
+		{time.Date(2026, 9, 25, 0, 30, 0, 0, zone), "2026-09-25", 0},
+		{time.Date(2026, 12, 31, 23, 59, 0, 0, zone), "2027-01-01", 1},
+		{time.Date(2027, 1, 1, 0, 0, 0, 0, zone), "2027-01-01", 0},
+		{time.Date(2027, 1, 31, 0, 0, 0, 0, zone), "2027-02-05", 5},
+	} {
+		got, err := NextPublicHoliday(t.Context(), []string{"CN"}, tc.now)
+		if err != nil || got.Date != tc.date || got.DaysUntil != tc.days {
+			t.Fatalf("%v: %+v %v", tc.now, got, err)
+		}
+	}
+	settleHolidayFixture(t, "CN", 2028)
+}
+
 func TestHolidayUnpublishedFutureIsCachedWithoutInventingDates(t *testing.T) {
 	resetHolidayFixtureCache(t)
-	if _, err := ensureBundledChinaYear(2026); err != nil {
+	if _, err := ensureBundledChinaYear(2027); err != nil {
 		t.Fatal(err)
 	}
 	var calls atomic.Int32
 	useFeedFixtureTransport(t, func(req *http.Request) (*http.Response, error) {
 		calls.Add(1)
-		if !strings.HasSuffix(req.URL.Path, "/2027.json") {
+		if !strings.HasSuffix(req.URL.Path, "/2028.json") {
 			t.Errorf("unexpected calendar source: %s", req.URL)
 		}
-		return feedFixtureResponse(`{"year":2027,"days":[]}`, http.StatusOK)
+		return feedFixtureResponse(`{"year":2028,"days":[]}`, http.StatusOK)
 	})
-	now := time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2027, 9, 9, 0, 0, 0, 0, time.UTC)
 	_, _ = UpcomingPublicHolidays(context.Background(), []string{"CN"}, now, 10)
-	settleHolidayFixture(t, "CN", 2027)
+	settleHolidayFixture(t, "CN", 2028)
 	for range 3 {
 		out, err := UpcomingPublicHolidays(context.Background(), []string{"CN"}, now, 10)
 		if err != nil || len(out.SourceErrors) != 1 || !strings.Contains(out.SourceErrors[0].Error, "not yet published") ||
@@ -89,7 +118,7 @@ func TestHolidayUnpublishedFutureIsCachedWithoutInventingDates(t *testing.T) {
 			t.Fatalf("unpublished year must be explicit but not repeatedly loading: %+v, %v", out, err)
 		}
 		for _, item := range out.Items {
-			if strings.HasPrefix(item.Date, "2027-") {
+			if strings.HasPrefix(item.Date, "2028-") {
 				t.Fatalf("invented an unpublished holiday: %+v", item)
 			}
 		}
@@ -127,7 +156,7 @@ func TestHolidayPartialCountryFailuresPreserveOtherCountries(t *testing.T) {
 		}
 	}
 	out, err := UpcomingPublicHolidays(context.Background(), []string{"CN", "US", "DE"}, now, 10)
-	if err != nil || len(out.Items) != 4 || len(out.SourceErrors) != 3 || len(out.Sources) != 2 || out.Warning == "" {
+	if err != nil || len(out.Items) != 10 || len(out.SourceErrors) != 3 || len(out.Sources) != 2 || out.Warning == "" {
 		t.Fatalf("country failure masked or usable countries lost: %+v, %v", out, err)
 	}
 	if out.Items[0].Country != "CN" || out.Items[1].Country != "US" || out.Items[1].Source != "Nager.Date" {
@@ -256,7 +285,7 @@ func TestHolidayUnpublishedRefreshCannotReplacePublishedSnapshot(t *testing.T) {
 	})
 	now := time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC)
 	first, err := UpcomingPublicHolidays(context.Background(), []string{"CN"}, now, 3)
-	if err != nil || !first.Refreshing || !first.Stale || len(first.Items) != 2 {
+	if err != nil || !first.Refreshing || !first.Stale || len(first.Items) != 3 {
 		t.Errorf("stale calendar not served during refresh: %+v, %v", first, err)
 	}
 	waitFeedFixture(t, func() bool { return calls.Load() == 2 })

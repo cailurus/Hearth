@@ -100,6 +100,8 @@ export const holidaysWidget = defineWidget<HolidaysConfig, HolidaysResponse>({
             return { fetchedAt: 0, items: [] }
         }
         const qs = new URLSearchParams({ countries: countries.join(',') })
+        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+        if (timezone) qs.set('timezone', timezone)
         return apiGet<HolidaysResponse>(`/api/widgets/holidays?${qs.toString()}`, { signal })
     },
     Component: HolidaysView,

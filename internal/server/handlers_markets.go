@@ -244,7 +244,15 @@ func (s *Server) handleGetHolidays(w http.ResponseWriter, r *http.Request) {
 	}
 
 	countries := splitCSVish(raw)
-	res, err := widgets.UpcomingPublicHolidays(r.Context(), countries, time.Now(), 5)
+	zone := r.URL.Query().Get("timezone")
+	if zone == "" {
+		zone = s.getStringSetting(kvTimeTimezone, "Asia/Shanghai")
+	}
+	loc, err := time.LoadLocation(normalizeIanaTimezone(zone))
+	if err != nil {
+		loc = time.UTC
+	}
+	res, err := widgets.UpcomingPublicHolidays(r.Context(), countries, time.Now().In(loc), 5)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

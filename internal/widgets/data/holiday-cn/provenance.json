@@ -7,5 +7,14 @@
   "upstreamURL": "https://raw.githubusercontent.com/NateScarlet/holiday-cn/dcecbce230a57639cc8967ec9e2465e744880fd8/2026.json",
   "officialNotice": "https://www.gov.cn/zhengce/zhengceku/202511/content_7047091.htm",
   "modifications": "Whitespace only. All holiday and compensating workday records are preserved.",
-  "coverage": "2026 only. No dates are inferred for unpublished future calendars."
+  "additionalSnapshots": [
+    {
+      "year": 2027,
+      "retrievedOn": "2026-12-15",
+      "upstreamCommit": "a91748e8d6dd21ede3728a2f5bbb16e3a30daf6e",
+      "upstreamURL": "https://raw.githubusercontent.com/NateScarlet/holiday-cn/a91748e8d6dd21ede3728a2f5bbb16e3a30daf6e/2027.json",
+      "officialNotice": "https://www.gov.cn/zhengce/zhengceku/202611/content_7085102.htm",
+      "modifications": "Whitespace only. Verified 29 days off and five compensating workdays against the official notice."
+    }
+  ]
 }
