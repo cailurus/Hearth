@@ -1,5 +1,8 @@
 # Lessons Learned
 
+## Dashboard screenshots
+- When the default layout changes, check the English and Chinese README previews alongside the live UI. Use example services and keep deployment instructions within easy reach.
+
 ## Widget layout — review the entire row
 - A calendar with wrapped dates stretched its clock neighbor. Check occupied space as well as overflow with mixed widgets and real content. Size the grid independently of content and adapt each widget to its allocation.
 
