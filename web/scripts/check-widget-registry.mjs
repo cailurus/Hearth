@@ -49,8 +49,7 @@ function extractWidgetDefinitions() {
         )
 
         if (!defineWidgetMatch) {
-            // Skip files without a defineWidget export (shouldn't happen)
-            continue
+            throw new Error(`Missing widget definition in ${file}`)
         }
 
         // Extract kind and labelKey from the widget definition
@@ -67,13 +66,14 @@ function extractWidgetDefinitions() {
             const pollInterval = pollIntervalMatch ? pollIntervalMatch[1].trim() : undefined
 
             widgets.push({
+                exportName: defineWidgetMatch[1],
                 kind,
                 labelKey,
                 hasFetchData,
                 pollInterval,
                 file,
             })
-        }
+        } else throw new Error(`Missing kind or labelKey in ${file}`)
     }
 
     return widgets
@@ -81,6 +81,11 @@ function extractWidgetDefinitions() {
 
 function main() {
     const widgets = extractWidgetDefinitions()
+    const registry = readFileSync(REGISTRY_PATH, 'utf8').match(/const WIDGET_REGISTRY\s*=\s*\[([^\]]+)\]/)?.[1]
+    const entries = registry?.split(',').map(name => name.trim()).filter(Boolean) ?? []
+    if (entries.length !== widgets.length || widgets.some(widget => !entries.includes(widget.exportName))) {
+        throw new Error('WIDGET_REGISTRY must include each widget export exactly once')
+    }
 
     const enWidgets = loadJson(join(LOCALES_DIR, 'en', 'widgets.json'))
     const zhWidgets = loadJson(join(LOCALES_DIR, 'zh', 'widgets.json'))

@@ -172,7 +172,7 @@ export function useWidgetEditor({
     const [cPairs, setCPairs] = useState<string[]>(['USD-CNY', 'EUR-JPY', 'GBP-USD', 'EUR-USD'])
 
     // ── refs ───────────────────────────────────────────────────────
-    const widgetLastSavedDescRef = useRef<string>('')
+    const widgetLastSavedDescRef = useRef<string | null>(null)
     const { schedule, flush, cancel, error: saveError } = usePendingSave()
     const tzNormalizeSeqRef = useRef(0)
 
@@ -224,6 +224,7 @@ export function useWidgetEditor({
     // ── openEditItem ──────────────────────────────────────────────
     const openEditItem = useCallback((item: AppItem) => {
         if (!isAdmin) return
+        widgetLastSavedDescRef.current = null
         setEditErr(null)
         setEditItem(item)
         setEditName(item.name)
@@ -333,15 +334,7 @@ export function useWidgetEditor({
 
     // ── effects ───────────────────────────────────────────────────
 
-    // Initialize widgetLastSavedDescRef when modal opens or item changes
-    const editItemUrl = editItem?.url
     const editItemId = editItem?.id
-    useEffect(() => {
-        if (!editDialogOpen || !editItemUrl || !editItemUrl.startsWith('widget:')) return
-        const desc = editItem?.description
-        widgetLastSavedDescRef.current = String(desc ?? '')
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [editDialogOpen, editItemId])
 
     // Timezone city normalization on modal open
     useEffect(() => {
@@ -405,6 +398,11 @@ export function useWidgetEditor({
     useEffect(() => {
         if (!isAdmin || !editDialogOpen || !editItem || autoDescription === null) {
             cancel()
+            return
+        }
+        // Compare the editor's normalized values, including legacy URL defaults.
+        if (widgetLastSavedDescRef.current === null) {
+            widgetLastSavedDescRef.current = autoDescription
             return
         }
         schedule(async () => {

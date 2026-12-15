@@ -9,9 +9,6 @@
  *
  * `metrics` is intentionally NOT in the registry — its inline rendering
  * + shared-interval polling lives directly in GroupBlock + useWidgets.
- *
- * During migration (stages 1-2) only widgets currently moved over appear
- * here; the LEGACY_KINDS in utils/constants.ts covers the rest.
  */
 
 import type { WidgetSpec } from './types'

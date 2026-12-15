@@ -48,8 +48,10 @@ export function useWidgets({ apps, lang, notesKey, defaultCity, defaultLat, defa
     useEffect(() => {
         const active = activeRef.current
         if (!visible) {
-            active.forEach(widget => widget.dispose())
-            active.clear()
+            active.forEach(widget => {
+                widget.dispose()
+                widget.key = ''
+            })
             lastMetricsRef.current = null
             return
         }

@@ -2,8 +2,7 @@
  * Widget Registry types — shared across the registry, useWidgets generic
  * loop, and individual widget definitions.
  *
- * The two carve-outs (defaultWeather + metricsShared) deliberately do NOT
- * fit into this shape; they live as top-level fields on UseWidgetsResult.
+ * Host metrics use shared polling and top-level fields on UseWidgetsResult.
  * See docs/superpowers/specs/2026-05-02-widget-registry-design.md.
  */
 
@@ -77,7 +76,7 @@ export interface WidgetSlice {
 /**
  * Factory — identity at runtime, used purely for type-inference closure.
  * Each widget file does:
- *   export const fooWidget = defineWidget<FooConfig, FooData>({...})
+ *   export const fooWidget = defineWidget<FooConfig, FooData, 'foo'>({...})
  * and the rest of the codebase consumes the type-erased WidgetSpec.
  */
 export function defineWidget<TConfig, TData, Kind extends string>(

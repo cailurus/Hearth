@@ -1,0 +1,231 @@
+// Serve the production bundle with synthetic responses. The test browser never
+// needs an account, an upstream weather feed, or a Docker socket.
+import { createServer } from 'node:http'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+async function exerciseDashboard() {
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+    const check = (ok, message) => { if (!ok) throw new Error(message) }
+    const wait = async (fn, message) => {
+        for (let i = 0; i < 250; i++) {
+            if (fn()) return
+            await sleep(20)
+        }
+        throw new Error(message)
+    }
+    const find = selector => document.querySelector(selector)
+    const button = text => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === text)
+    const text = label => document.body.innerText.includes(label)
+    const change = (input, value) => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set.call(input, value)
+        input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+    }
+    const show = visible => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: !visible })
+        document.dispatchEvent(new Event('visibilitychange'))
+    }
+    show(true)
+    localStorage.setItem('hearth_onboarded_v1', '1')
+    const groups = [{ id: 'sys', name: 'System Widgets', kind: 'system', sortOrder: 1 }, { id: 'links', name: 'Links', kind: 'app', sortOrder: 2 }]
+    const apps = [
+        { id: 'metrics', groupId: 'sys', name: 'Metrics', url: 'widget:metrics' },
+        { id: 'notes', groupId: 'sys', name: 'Notes', url: 'widget:notes' },
+        { id: 'legacy', groupId: 'sys', name: 'Weather', url: 'widget:weather?city=Paris#forecast' },
+        { id: 'app', groupId: 'links', name: 'Test link', url: location.origin },
+    ].map((app, sortOrder) => ({ ...app, sortOrder }))
+    let settings = {
+        language: 'en', siteTitle: 'Fixture', greeting: { enabled: false },
+        background: { provider: 'picsum', interval: '0', blur: 3 },
+        time: { enabled: true, showSeconds: true }, weather: { city: 'Beijing' },
+    }
+    let admin = true
+    let note = 'First note'
+    let delayed = false
+    let finishOldRequest
+    let tag = false
+    let statusCalls = 0
+    let metricsCalls = 0
+    let backgroundCalls = 0
+    let savedInterval = 0
+    let previewed = false
+    let weatherCity = ''
+    let videoAttempts = 0
+    let flakyApps = false
+    let shownAlert = ''
+    const imageTimers = []
+    const originalInterval = window.setInterval
+    window.setInterval = (fn, delay, ...args) => {
+        if (delay === 3600000) imageTimers.push(fn)
+        return originalInterval(fn, delay, ...args)
+    }
+    const json = (data, status = 200) => Response.json(data, { status })
+    window.confirm = () => true
+    window.alert = message => { shownAlert = message }
+    window.fetch = async (path, options = {}) => {
+        const url = new URL(path, location.href)
+        if (url.pathname.endsWith('rain.mp4')) {
+            videoAttempts++
+            return json({}, 503)
+        }
+        switch (url.pathname) {
+            case '/api/health': return json({ version: 'dev' })
+            case '/api/auth/me': return json({ admin, username: admin ? 'fixture' : '' })
+            case '/api/settings':
+                if (options.method === 'PUT') settings = JSON.parse(options.body)
+                return json(settings)
+            case '/api/background': return ++backgroundCalls === 1 ? json({}, 503) : json({ imageUrl: '/api/background/image' })
+            case '/api/groups': return json(groups)
+            case '/api/apps':
+                if (flakyApps) {
+                    flakyApps = false
+                    return json({ error: 'temporary failure' }, 503)
+                }
+                return json(tag ? [...apps, { ...apps[3], id: 'docker:abc', name: 'Label app', source: 'docker' }] : apps)
+            case '/api/apps/status':
+                statusCalls++
+                return json({ items: [] })
+            case '/api/apps/metrics':
+                savedInterval = JSON.parse(JSON.parse(options.body).description).refreshSec
+                return json({ ok: true })
+            case '/api/widgets/weather':
+                weatherCity = url.searchParams.get('city')
+                return json({ city: weatherCity, temperatureC: 20, windSpeedKph: 5, daily: [], fetchedAt: Math.floor(Date.now() / 1000) })
+            case '/api/metrics/host':
+                metricsCalls++
+                return json({ cpuPercent: 4, memPercent: 10, diskPercent: 10, collectedAt: Date.now() })
+            case '/api/notes':
+                if (delayed) return new Promise(resolve => { finishOldRequest = () => resolve(json([{ id: 'old', title: 'Late note' }])) })
+                return json([{ id: 'note', title: note, updatedAt: 1 }])
+            case '/api/import':
+                if (url.searchParams.has('preview')) {
+                    previewed = true
+                    return json({ result: { groups: 2, apps: 4, notes: 1 } })
+                }
+                check(previewed, 'Restore without preview')
+                settings = { ...settings, siteTitle: 'Restored', weather: { city: 'London' } }
+                note = 'Restored note'
+                return json({ ok: true })
+            default: return json({ results: [] })
+        }
+    }
+    await wait(() => text('Test link') && text('First note'), 'Background failure hid the dashboard')
+    await wait(() => statusCalls > 0 && text('Paris'), 'Legacy widget did not render')
+    check(statusCalls === 1 && weatherCity === 'Paris', 'Duplicate first probe or incorrect legacy city')
+    show(false)
+    const pausedAt = metricsCalls
+    await sleep(1100)
+    check(metricsCalls === pausedAt, 'Hidden page kept polling')
+    show(true)
+    await wait(() => metricsCalls > pausedAt && backgroundCalls > 1, 'Resume did not refresh')
+    tag = true
+    flakyApps = true
+    window.dispatchEvent(new Event('online'))
+    await wait(() => text('Label app'), 'Retry missed the Docker label')
+    tag = false
+    delayed = true
+    show(false)
+    show(true)
+    await wait(() => finishOldRequest && !text('Label app'), 'Docker removal or note refresh missing')
+    admin = false
+    window.dispatchEvent(new Event('online'))
+    await wait(() => !!find('[aria-label=user]') && !text('First note'), 'Guest inherited admin notes')
+    finishOldRequest()
+    await sleep(40)
+    check(!text('Late note'), 'Old identity repopulated notes')
+    admin = true
+    delayed = false
+    window.dispatchEvent(new Event('online'))
+    await wait(() => text('First note'), 'Admin did not reload notes')
+    find('[aria-label=edit]').click()
+    await wait(() => find('[role=dialog] select'), 'Metrics editor did not open')
+    find('[aria-label=close]').click()
+    await wait(() => !find('[role=dialog]'), 'Metrics editor did not close')
+    check(savedInterval === 0, 'Opening the editor wrote unnecessary defaults')
+    find('[aria-label=edit]').click()
+    await wait(() => find('[role=dialog] select'), 'Metrics editor did not reopen')
+    change(find('[role=dialog] select'), '10')
+    await sleep(50)
+    find('[aria-label=close]').click()
+    await wait(() => savedInterval === 10 && !find('[role=dialog]'), 'Fast close lost the metrics interval')
+    find('[aria-label=settings]').click()
+    await wait(() => button('Background'), 'Settings did not open')
+    button('Background').click()
+    await wait(() => find('select option[value=picsum]'), 'Provider missing')
+    const provider = find('select')
+    check(provider.options.length === 5 && getComputedStyle(provider).colorScheme === 'dark', 'Native menu lost dark scheme')
+    change(document.querySelectorAll('select')[1], '1h')
+    await wait(() => imageTimers.length, 'No timer after selecting 1h')
+    const oldImage = find('img[alt=background]').src
+    imageTimers.at(-1)()
+    await wait(() => find('img[alt=background]').src !== oldImage, 'Timer missed image revalidation')
+    change(provider, 'default_video')
+    await wait(() => videoAttempts >= 2 && find('img[alt=background]'), 'Video failure did not fall back')
+    window.dispatchEvent(new Event('online'))
+    await wait(() => videoAttempts >= 4, 'Video did not retry on reconnect')
+    button('General').click()
+    await wait(() => find('fieldset input'), 'General settings missing')
+    change(find('fieldset input'), 'Pending title')
+    button('Data').click()
+    await wait(() => find('input[type=file]'), 'Restore picker missing')
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['{"version":2}'], 'fixture.json'))
+    const picker = find('input[type=file]')
+    picker.files = transfer.files
+    picker.dispatchEvent(new Event('change', { bubbles: true }))
+    await wait(() => previewed && shownAlert && text('Restored note'), 'Restore did not invalidate notes')
+    button('General').click()
+    await wait(() => find('fieldset input')?.value === 'Restored', 'Old draft survived import')
+    find('fieldset input[type=checkbox]').click()
+    await sleep(450)
+    check(settings.siteTitle === 'Restored' && settings.weather.city === 'London' && settings.greeting.enabled, 'Old edit overwrote import')
+}
+
+const dist = new URL('../dist/', import.meta.url)
+const index = await readFile(new URL('index.html', dist), 'utf8')
+const script = `<script>
+    (${exerciseDashboard})().then(() => 'passed', error => error.message).then(result => {
+        document.documentElement.dataset.result = result
+        navigator.sendBeacon('/result', result)
+    })
+</script>`
+const result = Promise.withResolvers()
+const server = createServer(async (req, res) => {
+    const path = new URL(req.url, 'http://localhost').pathname
+    if (path === '/result' && req.method === 'POST') {
+        let message = ''
+        for await (const chunk of req) message += chunk
+        res.writeHead(204).end()
+        return result.resolve(message)
+    }
+    if (path === '/') return res.end(index.replace('<body>', `<body>${script}`))
+    if (/^\/assets\/[\w.-]+\.(js|css)$/.test(path)) {
+        res.setHeader('content-type', path.endsWith('.js') ? 'text/javascript' : 'text/css')
+        return res.end(await readFile(new URL(path.slice(1), dist)))
+    }
+    res.writeHead(404).end()
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const url = `http://127.0.0.1:${server.address().port}/`
+if (process.argv.includes('--serve')) {
+    console.log(url)
+} else {
+    const profile = await mkdtemp(join(tmpdir(), 'hearth-chrome-'))
+    const browser = spawn('google-chrome', ['--headless', '--disable-gpu', '--disable-background-networking',
+        `--user-data-dir=${profile}`, url], { stdio: 'inherit', timeout: 30000 })
+    const closed = once(browser, 'close')
+    try {
+        const message = await Promise.race([result.promise, closed.then(() => 'Dashboard test did not complete')])
+        if (message !== 'passed') throw new Error(message)
+        console.log('Dashboard lifecycle checks passed')
+    } finally {
+        server.close()
+        browser.kill()
+        await closed
+        await rm(profile, { recursive: true, force: true, maxRetries: 3 })
+    }
+}
