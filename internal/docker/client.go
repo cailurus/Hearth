@@ -21,6 +21,7 @@ type Container struct {
 	Status     string  `json:"status"`
 	State      string  `json:"state"`
 	UpSince    string  `json:"upSince"`
+	StatsAvailable bool `json:"statsAvailable"`
 	CpuPercent float64 `json:"cpuPercent"`
 	MemUsed    uint64  `json:"memUsed"`
 	MemLimit   uint64  `json:"memLimit"`
@@ -33,6 +34,7 @@ type Container struct {
 type Response struct {
 	Available     bool        `json:"available"`
 	Containers    []Container `json:"containers"`
+	StatsIncomplete bool `json:"statsIncomplete"`
 	TotalCpu      float64     `json:"totalCpu"`
 	TotalMemUsed  uint64      `json:"totalMemUsed"`
 	TotalMemLimit uint64      `json:"totalMemLimit"`
@@ -62,13 +64,13 @@ var defaultSocketPaths = []string{
 // Otherwise, common paths are probed automatically.
 func New(socketPath string) *Client {
 	c := &Client{
-		socketPath: resolveSocketPath(socketPath),
+		socketPath: socketPath,
 	}
 	c.httpClient = &http.Client{
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				// Use c.socketPath so it reflects any re-probing from Available()
-				return (&net.Dialer{}).DialContext(ctx, "unix", c.socketPath)
+				// Resolve the immutable configured path for each new connection.
+				return (&net.Dialer{}).DialContext(ctx, "unix", resolveSocketPath(c.socketPath))
 			},
 		},
 		Timeout: 15 * time.Second,
@@ -102,8 +104,7 @@ func resolveSocketPath(explicit string) string {
 // Available checks if the Docker socket is accessible.
 func (c *Client) Available() bool {
 	// Re-probe in case socket appeared after startup (e.g. Docker Desktop launched later)
-	c.socketPath = resolveSocketPath(c.socketPath)
-	_, err := os.Stat(c.socketPath)
+	_, err := os.Stat(resolveSocketPath(c.socketPath))
 	return err == nil
 }
 
@@ -140,7 +141,7 @@ func (c *Client) Collect(ctx context.Context) Response {
 		}
 
 		containers[i] = Container{
-			ID:      e.ID[:12],
+			ID:      e.ID[:min(12, len(e.ID))],
 			Name:    name,
 			Image:   image,
 			Status:  strings.ToLower(e.State),
@@ -166,6 +167,7 @@ func (c *Client) Collect(ctx context.Context) Response {
 				return
 			}
 
+			containers[idx].StatsAvailable = true
 			containers[idx].CpuPercent = stats.cpuPercent()
 			containers[idx].MemUsed = stats.memUsed()
 			containers[idx].MemLimit = stats.memLimit()
@@ -180,10 +182,12 @@ func (c *Client) Collect(ctx context.Context) Response {
 
 	wg.Wait()
 
+	var incomplete bool
 	var totalCpu float64
 	var totalMemUsed, totalMemLimit uint64
 	for _, c := range containers {
 		if c.Status == "running" {
+			incomplete = incomplete || !c.StatsAvailable
 			totalCpu += c.CpuPercent
 			totalMemUsed += c.MemUsed
 			totalMemLimit += c.MemLimit
@@ -193,6 +197,7 @@ func (c *Client) Collect(ctx context.Context) Response {
 	return Response{
 		Available:     true,
 		Containers:    containers,
+		StatsIncomplete: incomplete,
 		TotalCpu:      totalCpu,
 		TotalMemUsed:  totalMemUsed,
 		TotalMemLimit: totalMemLimit,
@@ -215,7 +220,7 @@ func (e *containerListEntry) name() string {
 	if len(e.Names) > 0 {
 		return strings.TrimPrefix(e.Names[0], "/")
 	}
-	return e.ID[:12]
+	return e.ID[:min(12, len(e.ID))]
 }
 
 type statsResponse struct {

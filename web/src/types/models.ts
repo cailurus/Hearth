@@ -191,6 +191,7 @@ export interface HolidayCountry {
  * Docker 容器
  */
 export interface DockerContainer {
+    statsAvailable?: boolean
     id: string
     name: string
     image: string
@@ -206,6 +207,7 @@ export interface DockerContainer {
 }
 
 export interface DockerResponse {
+    statsIncomplete?: boolean
     available: boolean
     containers: DockerContainer[]
     totalCpu: number

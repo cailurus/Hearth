@@ -44,25 +44,28 @@ export function useAppStatus(
 ) {
     const { enabled = true, intervalMs = 60000, vpnMode = false } = options
     const [statusMap, setStatusMap] = useState<Record<string, AppStatusItem>>({})
-    const mountedRef = useRef(true)
+    const generation = useRef(0)
+    const pending = useRef<AbortController | null>(null)
 
     // Stable refs so the fetch callback can read the latest values
     // without triggering a new interval on every render.
     const appsRef = useRef(apps)
-    appsRef.current = apps
-    const vpnModeRef = useRef(vpnMode)
-    vpnModeRef.current = vpnMode
+    useEffect(() => { appsRef.current = apps }, [apps])
+    const targetsKey = JSON.stringify(apps.filter(a => /^https?:/.test(a.url)).map(a => [a.id, a.url]))
 
     const fetchStatus = useCallback(async () => {
-        if (!enabled) return
+        if (!enabled || document.hidden || pending.current || targetsKey === '[]') return
+        const epoch = generation.current
+        const controller = new AbortController()
+        pending.current = controller
         let backendItems: AppStatusItem[] = []
         try {
-            const data = await apiGet<StatusResponse>('/api/apps/status')
+            const data = await apiGet<StatusResponse>('/api/apps/status', { signal: controller.signal })
             backendItems = data.items
         } catch {
             // Status is non-critical; soldier on with empty backend results.
         }
-        if (!mountedRef.current) return
+        if (generation.current !== epoch) return
 
         const map: Record<string, AppStatusItem> = {}
         for (const item of backendItems) {
@@ -73,7 +76,7 @@ export function useAppStatus(
         // the backend result with a fresh browser probe. Public hosts
         // keep the backend result (we lose status codes / latency under
         // no-cors, which would be a regression for them).
-        if (vpnModeRef.current) {
+        if (vpnMode) {
             const targets = appsRef.current.filter(
                 (a) => a.url.startsWith('http://') || a.url.startsWith('https://'),
             ).filter((a) => isPrivateHost(hostOf(a.url)))
@@ -82,7 +85,7 @@ export function useAppStatus(
                 const start = Date.now()
                 const result = await browserProbe(a.url, 5000)
                 const latencyMs = Date.now() - start
-                if (!mountedRef.current) return
+                if (generation.current !== epoch) return
                 map[a.id] = {
                     id: a.id,
                     status: result,
@@ -92,32 +95,27 @@ export function useAppStatus(
             }))
         }
 
-        if (!mountedRef.current) return
+        if (generation.current !== epoch) return
+        pending.current = null
         setStatusMap(map)
-    }, [enabled])
+    }, [enabled, vpnMode, targetsKey])
 
     useEffect(() => {
-        mountedRef.current = true
-        fetchStatus()
-
         if (!enabled) return
+        const initial = window.setTimeout(fetchStatus, 0)
         const id = window.setInterval(fetchStatus, intervalMs)
+        document.addEventListener('visibilitychange', fetchStatus)
+        window.addEventListener('online', fetchStatus)
         return () => {
-            mountedRef.current = false
+            generation.current++
+            pending.current?.abort()
+            pending.current = null
+            window.clearTimeout(initial)
             window.clearInterval(id)
+            document.removeEventListener('visibilitychange', fetchStatus)
+            window.removeEventListener('online', fetchStatus)
         }
     }, [enabled, intervalMs, fetchStatus])
-
-    // Re-run immediately when vpnMode flips so the UI reflects the
-    // change without waiting for the next tick.
-    useEffect(() => {
-        if (!enabled) return
-        fetchStatus()
-        // fetchStatus depends only on `enabled`, not on vpnMode (we
-        // read the latest via vpnModeRef), so depending on vpnMode is
-        // intentional even though eslint would complain.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [vpnMode, enabled])
 
     return { statusMap, refresh: fetchStatus }
 }

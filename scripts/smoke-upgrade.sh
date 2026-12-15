@@ -8,7 +8,7 @@ base=http://127.0.0.1:18787
 start() {
   docker run -d --name "$name" -v "$volume:/data" -p 127.0.0.1:18787:8787 \
     -e HEARTH_INITIAL_PASSWORD=smoke-only "$1"
-  curl --retry 15 --retry-connrefused --retry-delay 1 -fsS "$base/api/health" | jq -e '.ok and .database'
+  curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 3 -fsS "$base/api/health" | jq -e '.ok and .database'
   curl -fsS -c "$RUNNER_TEMP/cookies" -H 'Content-Type: application/json' \
     -d '{"username":"admin","password":"smoke-only"}' "$base/api/auth/login" >/dev/null
 }

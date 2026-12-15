@@ -32,7 +32,7 @@ type HostMetrics struct {
 	NetBytesRecv uint64 `json:"netBytesRecv"`
 }
 
-func Collect(ctx context.Context) (HostMetrics, error) {
+func collectHost(ctx context.Context) (HostMetrics, error) {
 	now := time.Now()
 	m := HostMetrics{CollectedAt: now.UnixMilli()}
 
