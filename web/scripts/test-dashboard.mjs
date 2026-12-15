@@ -237,9 +237,17 @@ async function exerciseDashboard() {
     const oldImage = find('img[alt=background]').src
     imageTimers.at(-1)()
     await wait(() => find('img[alt=background]').src !== oldImage, 'Timer missed image revalidation')
+    // Reconnect as soon as the fallback is visible, before the next polling tick.
+    let reconnected = false
+    const fallback = new MutationObserver(() => {
+        if (videoAttempts < 2 || !find('img[alt=background]')) return
+        fallback.disconnect()
+        reconnected = true
+        window.dispatchEvent(new Event('online'))
+    })
+    fallback.observe(find('img[alt=background]').parentElement, { childList: true })
     change(provider, 'default_video')
-    await wait(() => videoAttempts >= 2 && find('img[alt=background]'), 'Video failure did not fall back')
-    window.dispatchEvent(new Event('online'))
+    await wait(() => reconnected, 'Video failure did not fall back')
     await wait(() => videoAttempts >= 4, 'Video did not retry on reconnect')
     button('General').click()
     await wait(() => find('fieldset input'), 'General settings missing')
