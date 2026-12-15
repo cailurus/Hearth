@@ -9,7 +9,11 @@ import (
 )
 
 func (s *Store) ListGroups() ([]Group, error) {
-	rows, err := s.db.Query(`SELECT id, name, kind, sort_order, created_at FROM groups ORDER BY sort_order ASC, created_at ASC`)
+	return listGroups(s.db)
+}
+
+func listGroups(db queryer) ([]Group, error) {
+	rows, err := db.Query(`SELECT id, name, kind, sort_order, created_at FROM groups ORDER BY sort_order ASC, created_at ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -86,8 +90,18 @@ func (s *Store) UpdateGroup(id, name string) error {
 }
 
 func (s *Store) DeleteGroup(id string) error {
-	_, err := s.db.Exec(`DELETE FROM groups WHERE id = ?`, id)
-	return err
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM apps WHERE group_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM groups WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) ReorderGroups(ids []string) error {

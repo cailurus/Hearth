@@ -4,7 +4,7 @@
 # (and a lot to lose) from emulating arm64 npm via QEMU. tsx + the
 # rest of the dev toolchain make emulated arm64 builds drag from
 # minutes into hours.
-FROM --platform=$BUILDPLATFORM node:20-alpine AS webbuild
+FROM --platform=$BUILDPLATFORM node:26-alpine AS webbuild
 WORKDIR /src/web
 COPY web/package*.json ./
 RUN npm ci

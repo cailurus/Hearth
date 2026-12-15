@@ -31,11 +31,10 @@ export function MetricsHistoryPanel() {
     const [period, setPeriod] = useState<Period>('1h')
     const [metric, setMetric] = useState<MetricTab>('cpu')
     const [data, setData] = useState<MetricsHistoryResponse | null>(null)
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
 
     useEffect(() => {
         let cancelled = false
-        setLoading(true)
         apiGet<MetricsHistoryResponse>(`/api/metrics/history?period=${period}`)
             .then((res) => {
                 if (!cancelled) setData(res)
@@ -58,7 +57,10 @@ export function MetricsHistoryPanel() {
                 {PERIODS.map((p) => (
                     <button
                         key={p.value}
-                        onClick={() => setPeriod(p.value)}
+                        onClick={() => {
+                            if (p.value !== period) setLoading(true)
+                            setPeriod(p.value)
+                        }}
                         className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                             period === p.value
                                 ? 'bg-white/20 text-white'

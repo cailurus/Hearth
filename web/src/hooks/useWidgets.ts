@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiGet } from '../api'
 import i18n from '../i18n'
-import type { AppItem, Weather, HostMetrics } from '../types'
-import { safeParseJSON, widgetKindFromUrl } from '../utils'
+import type { AppItem, HostMetrics, Weather } from '../types'
+import { safeParseJSON, widgetCountries, widgetKindFromUrl, widgetQueryFromUrl } from '../utils'
+import { usePageVisible } from './usePageVisible'
+import { widgetWeather, weatherExpired } from '../utils/weatherLocation'
 import { getWidget } from '../widgets/registry'
 import type { WidgetSlice } from '../widgets/types'
 import { getWidgetStatus } from '../utils/widgetStatus'
 
 export interface UseWidgetsResult {
+    notesKey: string
     byId: Map<string, WidgetSlice>
-    weather: Weather | null
-    weatherErr: string | null
     metrics: HostMetrics | null
     metricsErr: string | null
     netRate: { upBps: number; downBps: number } | null
 }
 
 interface UseWidgetsOptions {
+    notesKey: string
     apps: AppItem[]
     lang: 'zh' | 'en'
     defaultCity?: string
@@ -34,11 +36,10 @@ function configObject(value: unknown): object {
     return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
 }
 
-export function useWidgets({ apps, lang, defaultCity, defaultLat, defaultLon }: UseWidgetsOptions): UseWidgetsResult {
+export function useWidgets({ apps, lang, notesKey, defaultCity, defaultLat, defaultLon }: UseWidgetsOptions): UseWidgetsResult {
     const [byId, setById] = useState<Map<string, WidgetSlice>>(() => new Map())
     const activeRef = useRef(new Map<string, ActiveWidget>())
-    const [weather, setWeather] = useState<Weather | null>(null)
-    const [weatherErr, setWeatherErr] = useState<string | null>(null)
+    const visible = usePageVisible()
     const [metrics, setMetrics] = useState<HostMetrics | null>(null)
     const [metricsErr, setMetricsErr] = useState<string | null>(null)
     const [netRate, setNetRate] = useState<{ upBps: number; downBps: number } | null>(null)
@@ -46,6 +47,14 @@ export function useWidgets({ apps, lang, defaultCity, defaultLat, defaultLon }: 
 
     useEffect(() => {
         const active = activeRef.current
+        if (!visible) {
+            active.forEach(widget => {
+                widget.dispose()
+                widget.key = ''
+            })
+            lastMetricsRef.current = null
+            return
+        }
         const liveIDs = new Set<string>()
 
         for (const app of apps) {
@@ -54,7 +63,13 @@ export function useWidgets({ apps, lang, defaultCity, defaultLat, defaultLon }: 
             if (!kind || !spec?.fetchData) continue
             const fetchData = spec.fetchData
             liveIDs.add(app.id)
-            const cfg = { ...configObject(spec.defaultConfig), ...configObject(safeParseJSON(app.description)) }
+            const saved = safeParseJSON(app.description)
+            let cfg: object = { ...configObject(spec.defaultConfig), ...configObject(saved) }
+            if (kind === 'weather') {
+                cfg = widgetWeather(saved, widgetQueryFromUrl(app.url), { city: defaultCity ?? '', lat: defaultLat, lon: defaultLon })
+            } else if (kind === 'holidays') {
+                cfg = { countries: widgetCountries(saved?.countries, app.url) }
+            }
             const configKey = JSON.stringify([kind, cfg])
             const key = `${lang}:${configKey}`
             const previous = active.get(app.id)
@@ -67,6 +82,7 @@ export function useWidgets({ apps, lang, defaultCity, defaultLat, defaultLon }: 
             const rawInterval = spec.pollIntervalMs
             const interval = typeof rawInterval === 'function' ? rawInterval(cfg) : rawInterval
             const baseInterval = typeof interval === 'number' && interval > 0 ? interval : undefined
+            let failures = 0
 
             const load = async (force = false) => {
                 if (disposed || (controller && !force)) return
@@ -93,6 +109,7 @@ export function useWidgets({ apps, lang, defaultCity, defaultLat, defaultLon }: 
                     const data = await fetchData(cfg, current.signal, { force, lang })
                     if (disposed || current.signal.aborted || controller !== current) return
                     const status = getWidgetStatus(data)
+                    failures = 0
                     if (status.refreshing) nextInterval = 2000
                     else if (status.warning) nextInterval = Math.min(baseInterval ?? 60000, 15000)
                     setById((prev) => {
@@ -105,13 +122,15 @@ export function useWidgets({ apps, lang, defaultCity, defaultLat, defaultLon }: 
                     })
                 } catch (error) {
                     if (disposed || controller !== current || (current.signal.aborted && !timedOut)) return
-                    nextInterval = Math.min(baseInterval ?? 60000, 15000)
+                    failures = Math.min(6, failures + 1)
+                    nextInterval = Math.min(60000, 2000 * 2 ** (failures - 1))
                     setById((prev) => {
                         const slice = prev.get(app.id)
                         if (!slice) return prev
                         const next = new Map(prev)
                         next.set(app.id, {
                             ...slice,
+                            data: kind === 'weather' && weatherExpired(slice.data as Weather | null) ? null : slice.data,
                             error: timedOut ? i18n.t('widgets:requestTimeout')
                                 : error instanceof Error ? error.message : i18n.t('common:widgetError'),
                             loading: false, refreshing: false,
@@ -137,10 +156,11 @@ export function useWidgets({ apps, lang, defaultCity, defaultLat, defaultLon }: 
             })
             setById((prev) => {
                 const old = previous?.configKey === configKey ? prev.get(app.id) : undefined
+                const data = kind === 'weather' && weatherExpired(old?.data as Weather | null) ? null : old?.data ?? null
                 const next = new Map(prev)
                 next.set(app.id, {
-                    kind, data: old?.data ?? null, error: null,
-                    refresh: () => { void load(true) }, loading: old?.data == null, refreshing: old?.data != null,
+                    kind, data, error: null,
+                    refresh: () => { void load(true) }, loading: data == null, refreshing: data != null,
                 })
                 return next
             })
@@ -157,7 +177,7 @@ export function useWidgets({ apps, lang, defaultCity, defaultLat, defaultLon }: 
             if ([...prev.keys()].every((id) => liveIDs.has(id))) return prev
             return new Map([...prev].filter(([id]) => liveIDs.has(id)))
         })
-    }, [apps, lang])
+    }, [apps, lang, visible, defaultCity, defaultLat, defaultLon])
 
     useEffect(() => {
         const active = activeRef.current
@@ -167,33 +187,13 @@ export function useWidgets({ apps, lang, defaultCity, defaultLat, defaultLon }: 
         }
     }, [])
 
-    const hasWeatherWidget = apps.some((app) => widgetKindFromUrl(app.url) === 'weather')
-    useEffect(() => {
-        setWeather(null)
-        setWeatherErr(null)
-        if (!defaultCity || hasWeatherWidget) return
-        const controller = new AbortController()
-        const query = new URLSearchParams({ city: defaultCity, lang })
-        if (defaultLat !== undefined && defaultLon !== undefined) {
-            query.set('lat', String(defaultLat))
-            query.set('lon', String(defaultLon))
-        }
-        void apiGet<Weather>(`/api/widgets/weather?${query}`, { signal: controller.signal })
-            .then((value) => { if (!controller.signal.aborted) setWeather(value) })
-            .catch((error: unknown) => {
-                if (!controller.signal.aborted) {
-                    setWeatherErr(error instanceof Error ? error.message : i18n.t('common:widgetError'))
-                }
-            })
-        return () => controller.abort()
-    }, [defaultCity, defaultLat, defaultLon, hasWeatherWidget, lang])
-
     const metricIntervals = apps.filter((app) => widgetKindFromUrl(app.url) === 'metrics').map((app) => {
         const seconds = Number(safeParseJSON(app.description)?.refreshSec)
         return (seconds === 5 || seconds === 10 ? seconds : 1) * 1000
     })
     const metricsInterval = metricIntervals.length > 0 ? Math.min(...metricIntervals) : null
     useEffect(() => {
+        if (!visible) return
         if (metricsInterval === null) {
             setMetrics(null)
             setMetricsErr(null)
@@ -232,7 +232,7 @@ export function useWidgets({ apps, lang, defaultCity, defaultLat, defaultLon }: 
             controller?.abort()
             if (timer !== undefined) window.clearTimeout(timer)
         }
-    }, [metricsInterval])
+    }, [metricsInterval, visible])
 
-    return { byId, weather, weatherErr, metrics, metricsErr, netRate }
+    return { byId, metrics, metricsErr, netRate, notesKey }
 }

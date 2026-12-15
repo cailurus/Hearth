@@ -54,7 +54,7 @@ func (s *Server) handleGetBackgroundImage(w http.ResponseWriter, r *http.Request
 		provider = string(background.ProviderBingDaily)
 	}
 	// Fresh-install default: use the repo-shipped background and do not fetch remotely.
-	if provider == "default" {
+	if provider == "default" || provider == "default_video" {
 		if serveDefaultBackground(w, r) {
 			return
 		}
@@ -62,9 +62,11 @@ func (s *Server) handleGetBackgroundImage(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	cacheKey := "bg:" + provider
+	cacheKey := "bg:v2:" + provider
+	var query string
 	if provider == string(background.ProviderUnsplash) {
-		cacheKey = cacheKey + ":" + s.getStringSetting(kvBackgroundUnsplashQuery, "")
+		query = s.getStringSetting(kvBackgroundUnsplashQuery, "")
+		cacheKey += ":" + query
 	}
 
 	// staleFile tracks the path to a previously-cached image whose freshness
@@ -93,7 +95,7 @@ func (s *Server) handleGetBackgroundImage(w http.ResponseWriter, r *http.Request
 		slog.Warn("background cache lookup failed", "provider", provider, "error", err)
 	}
 
-	imgURL, err := s.resolveBackgroundURL(r.Context(), provider)
+	imgURL, err := s.resolveBackgroundURL(r.Context(), provider, query)
 	if err != nil {
 		slog.Warn("background URL resolution failed", "provider", provider, "error", err)
 		if s.serveStaleOrDefault(w, r, staleFile, provider) {
@@ -102,7 +104,7 @@ func (s *Server) handleGetBackgroundImage(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadGateway, "failed to fetch background")
 		return
 	}
-	res, err := s.bgSvc.FetchToFile(r.Context(), imgURL)
+	res, err := s.bgSvc.FetchToFile(r.Context(), cacheKey, imgURL)
 	if err != nil {
 		slog.Warn("background fetch failed", "provider", provider, "url", imgURL, "error", err)
 		if s.serveStaleOrDefault(w, r, staleFile, provider) {
@@ -136,38 +138,12 @@ func (s *Server) serveStaleOrDefault(w http.ResponseWriter, r *http.Request, sta
 	return false
 }
 
-func (s *Server) prefetchBackground(cacheKey string, provider string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-
-	// If another request already cached it, avoid duplicate work.
-	if entry, ok, err := s.store.GetBackgroundCache(cacheKey); err == nil && ok {
-		full := filepath.Join(s.cfg.DataDir, "cache", entry.FilePath)
-		if _, err2 := os.Stat(full); err2 == nil {
-			return
-		}
-	}
-
-	imgURL, err := s.resolveBackgroundURL(ctx, provider)
-	if err != nil {
-		slog.Warn("background prefetch URL resolution failed", "provider", provider, "error", err)
-		return
-	}
-	res, err := s.bgSvc.FetchToFile(ctx, imgURL)
-	if err != nil {
-		slog.Warn("background prefetch failed", "provider", provider, "error", err)
-		return
-	}
-	_ = s.store.SetBackgroundCache(cacheKey, res.FileName)
-}
-
-func (s *Server) resolveBackgroundURL(ctx context.Context, provider string) (string, error) {
+func (s *Server) resolveBackgroundURL(ctx context.Context, provider, query string) (string, error) {
 	switch provider {
 	case string(background.ProviderPicsum):
 		return s.bgSvc.ResolvePicsumURL()
 	case string(background.ProviderUnsplash):
-		q := s.getStringSetting(kvBackgroundUnsplashQuery, "")
-		return s.bgSvc.ResolveUnsplashURL(q)
+		return s.bgSvc.ResolveUnsplashURL(query)
 	case string(background.ProviderBingRandom):
 		return s.bgSvc.ResolveBingRandomURL(ctx)
 	case string(background.ProviderBingDaily), string(background.ProviderBing), "":
@@ -185,13 +161,15 @@ func (s *Server) handleRefreshBackground(w http.ResponseWriter, r *http.Request)
 	if provider == string(background.ProviderBing) {
 		provider = string(background.ProviderBingDaily)
 	}
-	cacheKey := "bg:" + provider
+	cacheKey := "bg:v2:" + provider
+	var query string
 	if provider == string(background.ProviderUnsplash) {
-		cacheKey = cacheKey + ":" + s.getStringSetting(kvBackgroundUnsplashQuery, "")
+		query = s.getStringSetting(kvBackgroundUnsplashQuery, "")
+		cacheKey += ":" + query
 	}
 
 	// Default provider: nothing remote to fetch.
-	if provider == "default" {
+	if provider == "default" || provider == "default_video" {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
@@ -201,13 +179,13 @@ func (s *Server) handleRefreshBackground(w http.ResponseWriter, r *http.Request)
 	ctx, cancel := context.WithTimeout(r.Context(), 14*time.Second)
 	defer cancel()
 
-	imgURL, err := s.resolveBackgroundURL(ctx, provider)
+	imgURL, err := s.resolveBackgroundURL(ctx, provider, query)
 	if err != nil {
 		slog.Warn("background refresh URL resolution failed", "provider", provider, "error", err)
 		writeError(w, http.StatusBadGateway, "failed to fetch background")
 		return
 	}
-	res, err := s.bgSvc.FetchToFile(ctx, imgURL)
+	res, err := s.bgSvc.FetchToFile(ctx, cacheKey, imgURL)
 	if err != nil {
 		slog.Warn("background refresh fetch failed", "provider", provider, "error", err)
 		writeError(w, http.StatusBadGateway, "failed to fetch background")

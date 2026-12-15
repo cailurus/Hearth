@@ -53,16 +53,14 @@ export interface AppIconProps {
  *   private host, try the app's own /favicon.ico via the browser
  * - Fallback to first letter of name
  */
-export function AppIcon({ iconPath, name, size = 'md', appUrl }: AppIconProps) {
+export function AppIcon(props: AppIconProps) {
+    return <IconImage key={JSON.stringify([props.iconPath, props.appUrl])} {...props} />
+}
+
+function IconImage({ iconPath, name, size = 'md', appUrl }: AppIconProps) {
     const [hasError, setHasError] = useState(false)
     const [vpnFaviconErr, setVpnFaviconErr] = useState(false)
     const vpnMode = useVpnModeEnabled()
-
-    // Reset error state when inputs change.
-    useEffect(() => {
-        setHasError(false)
-        setVpnFaviconErr(false)
-    }, [iconPath, appUrl])
 
     const px = size === 'sm' ? 28 : size === 'lg' ? 44 : 36
     const lucidePx = size === 'sm' ? 18 : size === 'lg' ? 28 : 22
@@ -142,7 +140,6 @@ export function AppIcon({ iconPath, name, size = 'md', appUrl }: AppIconProps) {
  * Uses a single numeric `size` (px) to avoid Tailwind/inline-style conflicts.
  */
 function LucideIcon({ name, size = 20 }: { name: string; size?: number }) {
-    const [svg, setSvg] = useState<string | null>(() => svgCache.get(name.toLowerCase()) || null)
     const [error, setError] = useState(false)
 
     const kebabName = name
@@ -150,11 +147,9 @@ function LucideIcon({ name, size = 20 }: { name: string; size?: number }) {
         .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2')
         .toLowerCase()
 
+    const [svg, setSvg] = useState<string | null>(() => svgCache.get(kebabName) || null)
     useEffect(() => {
-        if (svgCache.has(kebabName)) {
-            setSvg(svgCache.get(kebabName)!)
-            return
-        }
+        if (svg) return
 
         let mounted = true
         const loadSvg = async () => {
@@ -174,7 +169,7 @@ function LucideIcon({ name, size = 20 }: { name: string; size?: number }) {
         loadSvg()
 
         return () => { mounted = false }
-    }, [kebabName])
+    }, [kebabName, svg])
 
     if (error) {
         return <span style={{ width: size, height: size, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>?</span>

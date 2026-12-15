@@ -50,11 +50,16 @@
     "upToDate": "Up to date",
     "data": "Data",
     "exportData": "Export Data",
-    "exportHint": "Export all apps, groups, and settings",
+    "exportHint": "Export apps, groups, settings and notes (up to 64 MiB)",
     "export": "Export",
     "importData": "Import Data",
-    "importHint": "Restore from backup. This will overwrite existing data.",
+    "importHint": "Choose a backup to preview the result before confirming.",
     "import": "Import",
     "importSuccess": "Import successful",
-    "importFailed": "Import failed"
+    "importFailed": "Import failed",
+    "importMode": "Restore mode",
+    "merge": "Merge by ID and keep other local entries",
+    "replace": "Replace all apps, groups, notes and settings",
+    "preview": "After restore, {{groups}} groups, {{apps}} apps and widgets, and {{notes}} notes will remain. Continue?",
+    "tooLarge": "Backup exceeds 64 MiB"
 }

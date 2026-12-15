@@ -1,5 +1,6 @@
 {
     "weather": "Weather",
+    "followDefault": "Leave blank to follow the default city",
     "weatherCity": "City",
     "weatherLocation": "Location",
     "weatherCityPlaceholder": "e.g. Shanghai / Tokyo / Paris",

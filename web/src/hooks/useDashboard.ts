@@ -5,6 +5,7 @@ import type { AppItem, BackgroundInfo, Group, Settings } from '../types'
 type Me = { admin: boolean; username?: string; mustChangePassword?: boolean }
 
 interface DashboardState {
+    notesRevision: number
     me: Me | null
     settings: Settings | null
     bg: BackgroundInfo | null
@@ -16,6 +17,7 @@ interface DashboardState {
 
 interface DashboardActions {
     reload: () => Promise<void>
+    restored: () => Promise<void>
     login: (username: string, password: string) => Promise<void>
     logout: () => Promise<void>
     updateSettings: (settings: Settings) => Promise<void>
@@ -50,6 +52,7 @@ interface UpdateAppData {
 
 export function useDashboard(): [DashboardState, DashboardActions] {
     const [state, setState] = useState<DashboardState>({
+        notesRevision: 0,
         me: null,
         settings: null,
         bg: null,
@@ -59,45 +62,76 @@ export function useDashboard(): [DashboardState, DashboardActions] {
         error: null,
     })
 
-    const loadingRef = useRef(false)
+    const active = useRef<AbortController | null>(null)
+    const retryTimer = useRef<number | undefined>(undefined)
+    const failures = useRef(0)
+    const settingsRevision = useRef(0)
 
-    const reload = useCallback(async () => {
-        if (loadingRef.current) return
-        loadingRef.current = true
-        setState((prev) => ({ ...prev, loading: true, error: null }))
-
-        try {
-            const [me, settings, bg, groups, apps] = await Promise.all([
-                apiGet<Me>('/api/auth/me'),
-                apiGet<Settings>('/api/settings'),
-                apiGet<BackgroundInfo>('/api/background'),
-                apiGet<Group[]>('/api/groups'),
-                apiGet<AppItem[]>('/api/apps'),
-            ])
-
-            setState({
-                me,
-                settings,
-                bg,
-                groups: Array.isArray(groups) ? groups : [],
-                apps: Array.isArray(apps) ? apps : [],
-                loading: false,
-                error: null,
-            })
-        } catch (e) {
-            setState((prev) => ({
-                ...prev,
-                loading: false,
-                error: e instanceof Error ? e.message : 'Failed to load dashboard',
-            }))
-        } finally {
-            loadingRef.current = false
+    const reload = useCallback(async function load() {
+        window.clearTimeout(retryTimer.current)
+        active.current?.abort()
+        const controller = new AbortController()
+        active.current = controller
+        const { signal } = controller
+        const revision = settingsRevision.current
+        let failed = false
+        const optional = async <K extends 'me' | 'settings' | 'bg'>(key: K, path: string) => {
+            try {
+                const data = await apiGet<DashboardState[K]>(path, { signal, timeoutMs: 8000 })
+                if (signal.aborted || (key === 'settings' && revision !== settingsRevision.current)) return
+                setState(prev => ({ ...prev, [key]: data }))
+            } catch {
+                failed = true
+                if (key === 'me' && !signal.aborted) setState(prev => ({ ...prev, me: null }))
+            }
         }
+        const core = async () => {
+            try {
+                const [groups, apps] = await Promise.all([
+                    apiGet<Group[]>('/api/groups', { signal, timeoutMs: 8000 }),
+                    apiGet<AppItem[]>('/api/apps', { signal, timeoutMs: 8000 }),
+                ])
+                if (signal.aborted) return
+                if (!Array.isArray(groups) || !Array.isArray(apps)) throw new Error('Invalid dashboard data')
+                setState(prev => ({ ...prev, groups, apps, loading: false, error: null }))
+            } catch (err) {
+                failed = true
+                if (!signal.aborted) setState(prev => ({ ...prev, loading: false,
+                    error: err instanceof Error ? err.message : 'Failed to load dashboard' }))
+            }
+        }
+        await Promise.all([core(), optional('me', '/api/auth/me'), optional('settings', '/api/settings'), optional('bg', '/api/background')])
+        if (signal.aborted) return
+        active.current = null
+        failures.current = failed ? Math.min(failures.current + 1, 6) : 0
+        // Reconcile Docker labels even when the initial snapshot was empty.
+        const delay = failed ? Math.min(30000, 1000 * 2 ** (failures.current - 1)) : 30000
+        if (!document.hidden) retryTimer.current = window.setTimeout(load, delay)
     }, [])
 
-    // 初始化加载
     useEffect(() => {
-        reload()
+        const resume = () => {
+            window.clearTimeout(retryTimer.current)
+            if (!document.hidden && !active.current) void reload()
+        }
+        retryTimer.current = window.setTimeout(resume, 0)
+        window.addEventListener('online', resume)
+        window.addEventListener('focus', resume)
+        document.addEventListener('visibilitychange', resume)
+        return () => {
+            active.current?.abort()
+            active.current = null
+            window.clearTimeout(retryTimer.current)
+            window.removeEventListener('online', resume)
+            window.removeEventListener('focus', resume)
+            document.removeEventListener('visibilitychange', resume)
+        }
+    }, [reload])
+
+    const restored = useCallback(async () => {
+        settingsRevision.current++
+        setState(prev => ({ ...prev, settings: null, notesRevision: prev.notesRevision + 1 }))
+        await reload()
     }, [reload])
 
     const login = useCallback(
@@ -110,12 +144,14 @@ export function useDashboard(): [DashboardState, DashboardActions] {
 
     const logout = useCallback(async () => {
         await apiPost('/api/auth/logout')
+        active.current?.abort()
         setState((prev) => ({ ...prev, me: { admin: false } }))
     }, [])
 
     const updateSettings = useCallback(
         async (settings: Settings) => {
             await apiPut('/api/settings', settings)
+            settingsRevision.current++
             setState((prev) => ({ ...prev, settings }))
         },
         []
@@ -194,6 +230,7 @@ export function useDashboard(): [DashboardState, DashboardActions] {
 
     const actions: DashboardActions = {
         reload,
+        restored,
         login,
         logout,
         updateSettings,

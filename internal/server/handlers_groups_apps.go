@@ -118,10 +118,6 @@ func (s *Server) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "the docker virtual group cannot be deleted")
 		return
 	}
-	// Delete all apps in the group first
-	if err := s.store.DeleteAppsByGroupID(id); err != nil {
-		slog.Warn("failed to delete apps in group", "groupId", id, "error", err)
-	}
 	if err := s.store.DeleteGroup(id); err != nil {
 		slog.Error("failed to delete group", "error", err, "id", id)
 		writeError(w, http.StatusInternalServerError, "failed to delete group")

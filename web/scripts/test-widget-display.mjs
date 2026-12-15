@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { marketPrice, formatMarketPrice, financialRowState } from '../src/utils/financialDisplay.ts'
-import { weatherCoordinates, weatherLocation, weatherQuery } from '../src/utils/weatherLocation.ts'
+import { weatherCoordinates, weatherLocation, weatherQuery, weatherExpired, widgetWeather } from '../src/utils/weatherLocation.ts'
 import { getWidgetSources, getWidgetSourceErrors } from '../src/utils/widgetSources.ts'
 
 const quote = { symbol: '0700.HK', kind: 'stock', changePct24h: 1, series: [] }
@@ -32,6 +32,13 @@ assert.deepEqual(getWidgetSources(null), [])
 
 const option = { displayName: 'Paris, France', lat: 48.8566, lon: 2.3522 }
 const selected = weatherLocation(option.displayName, option)
+const legacy = new URLSearchParams('city=London&lat=51&lon=0')
+const fallback = { city: 'Beijing', lat: 40, lon: 116 }
+assert.deepEqual(widgetWeather({ followDefault: true }, legacy, fallback), fallback)
+assert.deepEqual(widgetWeather(null, legacy, fallback), { city: 'London', lat: 51, lon: 0 })
+assert.deepEqual(widgetWeather(selected, legacy, fallback), selected)
+assert.equal(weatherExpired({ fetchedAt: 100 }, 100000 + 24 * 3600000), true)
+assert.equal(weatherExpired({ fetchedAt: 100 }, 100000 + 24 * 3600000 - 1), false)
 assert.deepEqual(selected, { city: option.displayName, lat: option.lat, lon: option.lon })
 assert.deepEqual(weatherLocation('Paris, Texas '), { city: 'Paris, Texas ' }, 'Editing text invalidates coordinates without trimming keystrokes')
 assert.deepEqual(weatherCoordinates({ lat: 0, lon: 0 }), { lat: 0, lon: 0 })

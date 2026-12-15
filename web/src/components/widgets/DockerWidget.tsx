@@ -23,6 +23,8 @@ export function DockerWidget({ data, error, isAdmin }: DockerWidgetProps) {
         return <div className="flex h-full items-center justify-center"><Spinner size="sm" className="border-white/40" /></div>
     }
 
+    if (data.error) return <div className="text-xs text-white/70">{t("unavailable")}</div>
+
     if (!data.available) {
         return (
             <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
@@ -66,7 +68,7 @@ export function DockerWidget({ data, error, isAdmin }: DockerWidgetProps) {
                                 <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-green-400/70" />
                                 <span className="truncate">{c.name}</span>
                             </div>
-                            <span className="tabular-nums shrink-0 ml-2 text-white/50">{c.cpuPercent.toFixed(1)}%</span>
+                            <span className="tabular-nums shrink-0 ml-2 text-white/50">{c.statsAvailable === false ? "—" : `${c.cpuPercent.toFixed(1)}%`}</span>
                         </div>
                     ))}
                     {data.containers
@@ -84,8 +86,8 @@ export function DockerWidget({ data, error, isAdmin }: DockerWidgetProps) {
 
                 {/* Bottom: resource summary */}
                 <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 shrink-0 border-t border-white/5 pt-1.5">
-                    <span>CPU <span className="tabular-nums text-white/80">{data.totalCpu.toFixed(1)}%</span></span>
-                    <span>MEM <span className="tabular-nums text-white/80">{formatGiB(data.totalMemUsed)}</span></span>
+                    <span>CPU <span className="tabular-nums text-white/80">{data.statsIncomplete ? "—" : `${data.totalCpu.toFixed(1)}%`}</span></span>
+                    <span>MEM <span className="tabular-nums text-white/80">{data.statsIncomplete ? "—" : formatGiB(data.totalMemUsed)}</span></span>
                 </div>
             </div>
 
@@ -115,7 +117,7 @@ function DockerView({ data, error, isAdmin }: {
     return <DockerWidget data={data} error={error} isAdmin={isAdmin} />
 }
 
-export const dockerWidget = defineWidget<DockerConfig, DockerResponse>({
+export const dockerWidget = defineWidget<DockerConfig, DockerResponse, 'docker'>({
     kind: 'docker',
     labelKey: 'widgets:docker',
     defaultConfig: DOCKER_DEFAULT_CONFIG,

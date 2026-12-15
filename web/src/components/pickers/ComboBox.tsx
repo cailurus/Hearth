@@ -68,10 +68,7 @@ export function ComboBox<T>({
 
     // Calculate dropdown position when opening
     useLayoutEffect(() => {
-        if (!open || !inputRef.current) {
-            setDropdownPos(null)
-            return
-        }
+        if (!open || !inputRef.current) return
         recalcPosition()
     }, [open, recalcPosition])
 

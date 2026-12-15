@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { useWidgetData } from '../../contexts/WidgetDataContext'
 import { useTranslation } from 'react-i18next'
 import { apiGet, apiPost, apiPut, apiDelete } from '../../api'
 import { Spinner } from '../ui/Spinner'
@@ -38,22 +39,41 @@ export function NotesWidget({ isAdmin }: NotesWidgetProps) {
     const { t, i18n } = useTranslation(['widgets', 'common'])
     const lang = i18n.language === 'en' ? 'en' : 'zh'
     const [notes, setNotes] = useState<Note[]>([])
-    const [loading, setLoading] = useState(true)
+    const [loading, setLoading] = useState(isAdmin)
+    const [failed, setFailed] = useState(false)
+    const request = useRef<AbortController | null>(null)
     const [modalOpen, setModalOpen] = useState(false)
     const [selectedNote, setSelectedNote] = useState<Note | null>(null)
 
     const fetchNotes = useCallback(async () => {
+        if (!isAdmin) return
+        request.current?.abort()
+        const controller = new AbortController()
+        request.current = controller
         try {
-            const data = await apiGet<Note[]>('/api/notes')
-            setNotes(Array.isArray(data) ? data : [])
+            const data = await apiGet<Note[]>('/api/notes', { signal: controller.signal })
+            if (controller.signal.aborted) return
+            if (!Array.isArray(data)) throw new Error('Invalid notes')
+            setNotes(data)
+            setFailed(false)
         } catch {
-            setNotes([])
+            if (!controller.signal.aborted) setFailed(true)
         } finally {
-            setLoading(false)
+            if (!controller.signal.aborted) setLoading(false)
         }
-    }, [])
+    }, [isAdmin])
 
-    useEffect(() => { fetchNotes() }, [fetchNotes])
+    useEffect(() => {
+        const resume = () => { if (!document.hidden) void fetchNotes() }
+        resume()
+        window.addEventListener('online', resume)
+        document.addEventListener('visibilitychange', resume)
+        return () => {
+            request.current?.abort()
+            window.removeEventListener('online', resume)
+            document.removeEventListener('visibilitychange', resume)
+        }
+    }, [fetchNotes])
 
     const handleSave = async (title: string, content: string) => {
         if (selectedNote) {
@@ -89,7 +109,9 @@ export function NotesWidget({ isAdmin }: NotesWidgetProps) {
                 ) : null}
 
                 <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin space-y-0.5">
-                    {notes.length === 0 ? (
+                    {failed ? (
+                        <button className="text-xs text-white/70" onClick={fetchNotes}>{t('widgets:requestFailed')} ↻</button>
+                    ) : notes.length === 0 ? (
                         <div className="flex h-full items-center justify-center text-xs text-white/40">
                             {t('widgets:noItems')}
                         </div>
@@ -136,10 +158,11 @@ function NotesView({ isAdmin }: {
     refresh: () => void
     isAdmin: boolean
 }) {
-    return <NotesWidget isAdmin={isAdmin} />
+    const { notesKey } = useWidgetData()
+    return <NotesWidget key={notesKey} isAdmin={isAdmin} />
 }
 
-export const notesWidget = defineWidget<NotesConfig, null>({
+export const notesWidget = defineWidget<NotesConfig, null, 'notes'>({
     kind: 'notes',
     labelKey: 'widgets:notes',
     defaultConfig: NOTES_DEFAULT_CONFIG,

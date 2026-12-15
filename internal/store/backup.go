@@ -1,7 +1,11 @@
 package store
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -11,12 +15,22 @@ type Export struct {
 	Settings map[string]string `json:"settings"`
 	Groups   []Group           `json:"groups"`
 	Apps     []AppItem         `json:"apps"`
-	Notes    []Note            `json:"notes,omitempty"`
+	Notes    []Note            `json:"notes"`
+}
+
+type queryer interface {
+	Query(string, ...any) (*sql.Rows, error)
 }
 
 func (s *Store) ExportAll() (Export, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Export{}, err
+	}
+	defer tx.Rollback()
+
 	settings := map[string]string{}
-	rows, err := s.db.Query(`SELECT key, value FROM kv`)
+	rows, err := tx.Query(`SELECT key, value FROM kv`)
 	if err != nil {
 		return Export{}, err
 	}
@@ -32,16 +46,16 @@ func (s *Store) ExportAll() (Export, error) {
 		return Export{}, err
 	}
 
-	groups, err := s.ListGroups()
+	groups, err := listGroups(tx)
 	if err != nil {
 		return Export{}, err
 	}
-	apps, err := s.ListApps()
+	apps, err := listApps(tx)
 	if err != nil {
 		return Export{}, err
 	}
 
-	notes, err := s.ListNotes()
+	notes, err := listNotes(tx)
 	if err != nil {
 		return Export{}, err
 	}
@@ -57,16 +71,148 @@ func (s *Store) ExportAll() (Export, error) {
 }
 
 func (s *Store) ImportAll(payload Export) error {
-	tx, err := s.db.Begin()
-	if err != nil {
+	_, err := s.Restore(payload, false, false)
+	return err
+}
+
+var ErrInvalidBackup = errors.New("invalid backup: expected a v1 or v2 export with settings, groups and apps")
+
+type RestoreCounts struct {
+	Groups int `json:"groups"`
+	Apps   int `json:"apps"`
+	Notes  int `json:"notes"`
+}
+
+func validateBackup(p Export) error {
+	if (p.Version != 1 && p.Version != 2) || p.Settings == nil || p.Groups == nil || p.Apps == nil {
+		return ErrInvalidBackup
+	}
+	groups := map[string]bool{}
+	for _, g := range p.Groups {
+		if strings.TrimSpace(g.ID) == "" || groups[g.ID] || strings.TrimSpace(g.Name) == "" ||
+			!slices.Contains([]string{"", "app", "bookmark", "system"}, g.Kind) {
+			return ErrInvalidBackup
+		}
+		groups[g.ID] = true
+	}
+	apps := map[string]bool{}
+	for _, a := range p.Apps {
+		if isRetiredWidgetURL(a.URL) {
+			continue
+		}
+		if strings.TrimSpace(a.ID) == "" || apps[a.ID] || strings.TrimSpace(a.URL) == "" ||
+			strings.TrimSpace(a.Name) == "" || (a.GroupID != nil && !groups[*a.GroupID]) {
+			return ErrInvalidBackup
+		}
+		apps[a.ID] = true
+	}
+	notes := map[string]bool{}
+	for _, n := range p.Notes {
+		if strings.TrimSpace(n.ID) == "" || notes[n.ID] || n.Title == "" {
+			return ErrInvalidBackup
+		}
+		notes[n.ID] = true
+	}
+	return nil
+}
+
+// Resolve foreign system IDs before upserting. Only coalesce untouched seed
+// cards, since two independently configured cards of the same kind are valid.
+func normalizeBackup(tx *sql.Tx, p *Export) error {
+	if _, ok := p.Settings["settings.weather.city"]; ok {
+		if p.Settings["settings.weather.lat"] == "" || p.Settings["settings.weather.lon"] == "" {
+			if _, err := tx.Exec(`DELETE FROM kv WHERE key IN ('settings.weather.lat', 'settings.weather.lon')`); err != nil {
+				return err
+			}
+		}
+	}
+	var systemID string
+	err := tx.QueryRow(`SELECT id FROM groups WHERE kind='system' ORDER BY sort_order, created_at LIMIT 1`).Scan(&systemID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	defer tx.Rollback()
+	foreign := map[string]bool{}
+	groups := make([]Group, 0, len(p.Groups))
+	for _, g := range p.Groups {
+		if g.Kind == "system" || g.Name == "系统组件" || g.Name == "System Tools" || g.Name == "System Widgets" {
+			if systemID == "" {
+				systemID = g.ID
+			}
+			if g.ID != systemID {
+				foreign[g.ID] = true
+				continue
+			}
+			g.Kind = "system"
+		}
+		groups = append(groups, g)
+	}
+	p.Groups = groups
+	p.Apps = slices.Clone(p.Apps)
+	matched := map[string]bool{}
+	for i, a := range p.Apps {
+		if a.GroupID == nil || !foreign[*a.GroupID] {
+			continue
+		}
+		p.Apps[i].GroupID = &systemID
+		if _, ok := DefaultWidgetDescriptions[a.URL]; !ok || matched[a.URL] {
+			continue
+		}
+		// Only the first card of each kind can be a local seed. A user can
+		// deliberately add another card with the exact same name and config.
+		matched[a.URL] = true
+		_, err := tx.Exec(`DELETE FROM apps WHERE id = (
+			SELECT id FROM apps WHERE group_id=? AND url=? ORDER BY created_at, rowid LIMIT 1
+		) AND name=? AND description=? AND icon_path IS NULL AND icon_source IS NULL
+		AND NOT EXISTS (SELECT 1 FROM apps WHERE id=?) AND EXISTS (
+			SELECT 1 FROM kv WHERE key='seed.system_widgets.v1' AND value='1'
+		)`, systemID, a.URL, a.Name, DefaultWidgetDescriptions[a.URL], a.ID)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
+func (s *Store) Restore(payload Export, replace, preview bool) (RestoreCounts, error) {
+	var counts RestoreCounts
+	if err := validateBackup(payload); err != nil {
+		return counts, err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return counts, err
+	}
+	defer tx.Rollback()
+	if replace {
+		for _, stmt := range []string{`DELETE FROM apps`, `DELETE FROM groups`, `DELETE FROM notes`, `DELETE FROM kv`} {
+			if _, err := tx.Exec(stmt); err != nil {
+				return counts, err
+			}
+		}
+	}
+	if err := restoreRows(tx, payload); err != nil {
+		return counts, err
+	}
+	if replace {
+		// An intentionally empty dashboard must stay empty on restart.
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO kv (key,value) VALUES ('seed.system_widgets.v1','1')`); err != nil {
+			return counts, err
+		}
+	}
+	err = tx.QueryRow(`SELECT (SELECT count(*) FROM groups), (SELECT count(*) FROM apps), (SELECT count(*) FROM notes)`).Scan(&counts.Groups, &counts.Apps, &counts.Notes)
+	if err != nil || preview {
+		return counts, err
+	}
+	return counts, tx.Commit()
+}
+
+func restoreRows(tx *sql.Tx, payload Export) error {
 	if err := removeRetiredWidgetApps(tx); err != nil {
 		return err
 	}
-
+	if err := normalizeBackup(tx, &payload); err != nil {
+		return err
+	}
 	// Settings
 	for k, v := range payload.Settings {
 		if _, err := tx.Exec(`INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v); err != nil {
@@ -110,7 +256,7 @@ func (s *Store) ImportAll(payload Export) error {
 		}
 	}
 
-	return tx.Commit()
+	return ensureSystemGroup(tx)
 }
 
 func (s *Store) ExportJSON() ([]byte, error) {

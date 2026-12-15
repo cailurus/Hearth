@@ -55,7 +55,7 @@ export function useCitySearch({
                     { signal: controller.signal },
                 )
 
-                if (seq !== seqRef.current) return
+                if (controller.signal.aborted || seq !== seqRef.current) return
 
                 const unique = new Map<string, GeocodeResult>()
                 for (const result of res?.results || []) {
@@ -65,10 +65,10 @@ export function useCitySearch({
                 }
                 setOptions([...unique.values()].slice(0, 12))
             } catch {
-                if (seq !== seqRef.current) return
+                if (controller.signal.aborted || seq !== seqRef.current) return
                 setOptions([])
             } finally {
-                if (seq === seqRef.current) {
+                if (!controller.signal.aborted && seq === seqRef.current) {
                     setLoading(false)
                 }
             }
@@ -77,7 +77,6 @@ export function useCitySearch({
         return () => {
             window.clearTimeout(timer)
             controller.abort()
-            seqRef.current++
         }
     }, [enabled, query, lang, debounceMs])
 

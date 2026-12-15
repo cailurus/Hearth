@@ -8,6 +8,29 @@ body,
   height: 100%;
 }
 
+/* Native popups can otherwise inherit white text on a light OS menu. */
+.dark-select {
+  color-scheme: dark;
+}
+
+.dark-select option {
+  color: #fff;
+  background-color: #202020;
+}
+
+.dark-select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .dark-select, .dark-select option {
+    color-scheme: light dark;
+    background-color: Canvas;
+    color: CanvasText;
+  }
+}
+
 /* Glassmorphism fallback for browsers without backdrop-filter support
    (older Android WebView, some Linux/Firefox builds). Tailwind compiles
    `backdrop-blur-*` to a `backdrop-filter: blur(...)` rule which is a no-op

@@ -20,4 +20,17 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // These named exports are the registration API colocated with each view.
+    files: ['src/components/widgets/*Widget.tsx', 'src/contexts/*Context.tsx'],
+    rules: {
+      'react-refresh/only-export-components': ['error', {
+        allowExportNames: [
+          'currencyWidget', 'dockerWidget', 'holidaysWidget', 'marketsWidget',
+          'notesWidget', 'rssWidget', 'timezonesWidget', 'weatherWidget',
+          'useVpnModeEnabled', 'useWidgetData', 'useWidgetSlice',
+        ],
+      }],
+    },
+  },
 ])

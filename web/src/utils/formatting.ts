@@ -98,7 +98,7 @@ export function shortenCpuModelName(model: string): string {
     if (!original) return original
 
     // Drop common suffixes like clocks/frequency.
-    let s = original
+    const s = original
         .replace(/^\s*\d+(?:st|nd|rd|th)\s+Gen\s+/i, '')
         .replace(/\s*@\s*[\d.]+\s*GHz\b.*$/i, '')
         .replace(/\b[\d.]+\s*GHz\b/gi, '')

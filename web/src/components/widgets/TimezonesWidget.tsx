@@ -122,7 +122,7 @@ function TimezonesView({ cfg }: {
     return <TimezonesWidget localTimezone={localTimezone} clocks={cfg.clocks} />
 }
 
-export const timezonesWidget = defineWidget<TimezonesConfig, null>({
+export const timezonesWidget = defineWidget<TimezonesConfig, null, 'timezones'>({
     kind: 'timezones',
     labelKey: 'widgets:worldClock',
     defaultConfig: TIMEZONES_DEFAULT_CONFIG,

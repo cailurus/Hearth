@@ -128,7 +128,7 @@ function MarketsView({ data, error, cfg }: {
     return <MarketsWidget data={data} error={error} symbols={cfg.symbols} />
 }
 
-export const marketsWidget = defineWidget<MarketsConfig, MarketsResponse>({
+export const marketsWidget = defineWidget<MarketsConfig, MarketsResponse, 'markets'>({
     kind: 'markets',
     labelKey: 'widgets:markets',
     defaultConfig: MARKETS_DEFAULT_CONFIG,

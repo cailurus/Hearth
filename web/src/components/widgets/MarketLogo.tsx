@@ -21,7 +21,7 @@ export function MarketLogo({ symbol }: MarketLogoProps) {
 
     useEffect(() => {
         let cancelled = false
-        if (!cachedUrl) { setImgUrl(''); return }
+        if (!cachedUrl) return
 
         const img = new Image()
         img.onload = () => { if (!cancelled) setImgUrl(cachedUrl) }
@@ -31,7 +31,7 @@ export function MarketLogo({ symbol }: MarketLogoProps) {
         return () => { cancelled = true }
     }, [cachedUrl])
 
-    if (imgUrl) {
+    if (imgUrl && imgUrl === cachedUrl) {
         return (
             <img
                 aria-hidden="true"

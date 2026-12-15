@@ -71,7 +71,7 @@ type holidayYearData struct {
 	HolidaySource
 }
 
-//go:embed data/holiday-cn/2026.json data/holiday-cn/LICENSE data/holiday-cn/provenance.json
+//go:embed data/holiday-cn/*.json data/holiday-cn/LICENSE
 var bundledChinaHolidays embed.FS
 
 var holidayYearCache = newHolidayYearCache()
@@ -88,16 +88,17 @@ func ensureBundledChinaYear(year int) (bool, error) {
 }
 
 func seedChinaHolidayYear(c *cache.Cache[holidayYearData], assets fs.FS, year int) (bool, error) {
-	if year != 2026 {
+	if year != 2026 && year != 2027 {
 		return false, nil
 	}
 	bundledCalendarMu.Lock()
 	defer bundledCalendarMu.Unlock()
-	if _, ok := c.GetStale(holidayYearKey("CN", year)); ok {
+	// An older install may have cached the year's empty pre-publication feed.
+	if existing, ok := c.GetStale(holidayYearKey("CN", year)); ok && existing.Published {
 		return false, nil
 	}
 	// Read persisted data first, then use the verified offline snapshot.
-	body, err := fs.ReadFile(assets, "data/holiday-cn/2026.json")
+	body, err := fs.ReadFile(assets, fmt.Sprintf("data/holiday-cn/%d.json", year))
 	if err != nil {
 		return false, fmt.Errorf("read bundled China calendar: %w", err)
 	}
@@ -262,8 +263,9 @@ func UpcomingPublicHolidays(ctx context.Context, countryCodes []string, now time
 	if limit > 10 {
 		limit = 10
 	}
-	nowUTC := now.UTC()
-	today := time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), 0, 0, 0, 0, time.UTC)
+	// Compare civil dates on a synthetic UTC calendar so DST cannot turn a
+	// one-day countdown into a 23-hour interval.
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	loads := make([]feedLoad[holidayYearData], 0, len(cc)*2)
 	for _, country := range cc {
 		for _, year := range []int{today.Year(), today.Year() + 1} {

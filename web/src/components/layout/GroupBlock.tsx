@@ -15,7 +15,7 @@ import { WidgetStatusFooter } from '../ui/WidgetStatusFooter'
 import { useWidgetData } from '../../contexts/WidgetDataContext'
 import { WIDGET_LABEL_KEYS } from '../../utils/constants'
 
-import { safeParseJSON, formatBytesPerSec, formatGiB, shortenCpuModelName, isSystemGroup, isWidgetItem } from '../../utils'
+import { safeParseJSON, widgetKindFromUrl, formatBytesPerSec, formatGiB, shortenCpuModelName, isSystemGroup, isWidgetItem } from '../../utils'
 import { getWidget } from '../../widgets/registry'
 
 const noop = () => {}
@@ -162,7 +162,7 @@ function GroupBlockImpl({
                     <div className="col-span-full rounded-2xl bg-black/25 p-3 text-sm text-white/50">{t('widgets:noItems')}</div>
                 ) : (
                     items.map((a) => {
-                        const widget = a.url?.startsWith('widget:') ? a.url.slice('widget:'.length) : null
+                        const widget = widgetKindFromUrl(a.url)
                         if (widget) {
                             const cfg = safeParseJSON(a.description)
                             // Widget card spans - responsive grid layout
@@ -280,6 +280,7 @@ function GroupBlockImpl({
                                     </div>
                                     <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin">
                                         <WidgetBoundary
+                                            key={widget}
                                             fallbackLabel={t('common:widgetError')}
                                             retryLabel={t('common:retry')}
                                         >

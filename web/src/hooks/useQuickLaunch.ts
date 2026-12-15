@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import * as TinyPinyin from 'tiny-pinyin'
 import type { AppItem } from '../types'
 
@@ -65,12 +65,12 @@ function scoreMatch(item: AppItem, query: string): number {
 
 export function useQuickLaunch(apps: AppItem[]) {
     const [open, setOpen] = useState(false)
-    const [query, setQuery] = useState('')
-    const [selectedIndex, setSelectedIndex] = useState(0)
-    const openRef = useRef(open)
-    openRef.current = open
-    const queryRef = useRef(query)
-    queryRef.current = query
+    const [query, updateQuery] = useState('')
+    const [selection, setSelectedIndex] = useState(0)
+    const setQuery = useCallback((text: string) => {
+        updateQuery(text)
+        setSelectedIndex(0)
+    }, [])
 
     const searchableApps = useMemo(
         () => apps.filter((a) => !a.url.startsWith('widget:')),
@@ -90,19 +90,17 @@ export function useQuickLaunch(apps: AppItem[]) {
             .slice(0, 8)
     }, [searchableApps, query])
 
-    useEffect(() => {
-        setSelectedIndex(0)
-    }, [results.length, query])
+    const selectedIndex = selection < results.length ? selection : 0
 
     // ESC logic: has content → clear input; empty → close overlay
     const handleEscape = useCallback(() => {
-        if (queryRef.current.trim()) {
+        if (query.trim()) {
             setQuery('')
         } else {
             setOpen(false)
             setQuery('')
         }
-    }, [])
+    }, [query, setQuery])
 
     // Global: Cmd/Ctrl+K only. ESC is handled by the component's onKeyDown.
     useEffect(() => {
@@ -111,30 +109,28 @@ export function useQuickLaunch(apps: AppItem[]) {
                 e.preventDefault()
                 setOpen((prev) => !prev)
                 setQuery('')
-                setSelectedIndex(0)
             }
         }
         window.addEventListener('keydown', handler)
         return () => window.removeEventListener('keydown', handler)
-    }, [])
+    }, [setQuery])
 
     const openOverlay = useCallback(() => {
         setOpen(true)
         setQuery('')
-        setSelectedIndex(0)
-    }, [])
+    }, [setQuery])
 
     const closeOverlay = useCallback(() => {
         setOpen(false)
         setQuery('')
-    }, [])
+    }, [setQuery])
 
     const navigateUp = useCallback(() => {
         setSelectedIndex((prev) => Math.max(0, prev - 1))
     }, [])
 
     const navigateDown = useCallback(() => {
-        setSelectedIndex((prev) => Math.min(results.length - 1, prev + 1))
+        setSelectedIndex((prev) => Math.max(0, Math.min(results.length - 1, prev + 1)))
     }, [results.length])
 
     const selectCurrent = useCallback(() => {
@@ -147,7 +143,7 @@ export function useQuickLaunch(apps: AppItem[]) {
             setOpen(false)
             setQuery('')
         }
-    }, [results, selectedIndex, query])
+    }, [results, selectedIndex, query, setQuery])
 
     return {
         open,

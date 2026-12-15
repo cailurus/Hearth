@@ -99,7 +99,9 @@ export function DockerDetailModal({ open, onClose, data, isAdmin }: DockerDetail
                             ) : null}
                         </div>
                         <div className="text-[11px] text-white/40 mb-2 truncate">{c.image}</div>
-                        {c.status === 'running' ? (
+                        {c.status === 'running' ? c.statsAvailable === false ? (
+                            <div className="text-xs text-white/70">{t("widgets:unavailable")}</div>
+                        ) : (
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-white/70">
                                 <div>
                                     <div className="text-white/40">CPU</div>
@@ -133,11 +135,11 @@ export function DockerDetailModal({ open, onClose, data, isAdmin }: DockerDetail
                     </div>
                     <div>
                         <div className="text-white/40">CPU</div>
-                        <div className="tabular-nums">{data.totalCpu.toFixed(1)}%</div>
+                        <div className="tabular-nums">{data.statsIncomplete ? "—" : `${data.totalCpu.toFixed(1)}%`}</div>
                     </div>
                     <div>
                         <div className="text-white/40">{t('widgets:dockerMemUsage')}</div>
-                        <div className="tabular-nums">{formatGiB(data.totalMemUsed)} / {formatGiB(data.totalMemLimit)}</div>
+                        <div className="tabular-nums">{data.statsIncomplete ? "—" : `${formatGiB(data.totalMemUsed)} / ${formatGiB(data.totalMemLimit)}`}</div>
                     </div>
                 </div>
             </div>

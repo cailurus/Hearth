@@ -71,6 +71,23 @@ func probe(ctx context.Context, client *http.Client, method, url string) (int, i
 	return resp.StatusCode, latency, nil
 }
 
+var statusClient = &http.Client{
+	Timeout: 5 * time.Second,
+	Transport: &http.Transport{
+		MaxIdleConns:        32,
+		MaxIdleConnsPerHost: 2,
+		MaxConnsPerHost:     10,
+		IdleConnTimeout:     30 * time.Second,
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // health check only, not fetching sensitive data
+	},
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 3 {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	},
+}
+
 func (s *Server) handleGetAppsStatus(w http.ResponseWriter, r *http.Request) {
 	apps, err := s.store.ListApps()
 	if err != nil {
@@ -101,19 +118,6 @@ func (s *Server) handleGetAppsStatus(w http.ResponseWriter, r *http.Request) {
 
 	results := make([]appStatus, len(targets))
 
-	client := &http.Client{
-		Timeout: 5 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // health check only, not fetching sensitive data
-		},
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 3 {
-				return http.ErrUseLastResponse
-			}
-			return nil
-		},
-	}
-
 	sem := make(chan struct{}, 10) // max 10 concurrent
 	var wg sync.WaitGroup
 
@@ -128,9 +132,9 @@ func (s *Server) handleGetAppsStatus(w http.ResponseWriter, r *http.Request) {
 			defer cancel()
 
 			// Try HEAD first; fall back to GET if HEAD fails entirely.
-			code, latency, err := probe(ctx, client, http.MethodHead, url)
+			code, latency, err := probe(ctx, statusClient, http.MethodHead, url)
 			if err != nil {
-				code, latency, err = probe(ctx, client, http.MethodGet, url)
+				code, latency, err = probe(ctx, statusClient, http.MethodGet, url)
 			}
 
 			// Any HTTP response (even 401/403/500) means the service is reachable.

@@ -39,7 +39,7 @@ interface EditItemDialogProps {
     onFetchIcon: () => void
     saveItem: (e: FormEvent) => void
     // Widget kind
-    widgetKind: 'weather' | 'timezones' | 'metrics' | 'markets' | 'holidays' | 'docker' | 'notes' | 'rss' | 'currency' | null
+    widgetKind: import('../../types').WidgetKind | null
     // Widget save callback (for weather, timezones, markets)
     onSaveWidget?: () => Promise<void>
     widgetSaving?: boolean
@@ -218,7 +218,7 @@ export function EditItemDialog({
                                                     pickWCity(picked, option)
                                                 }}
                                                 options={cityOptions}
-                                                placeholder={t('widgets:weatherCityPlaceholder')}
+                                                placeholder={t('widgets:followDefault')}
                                             />
                                         </label>
                                     </div>
@@ -242,7 +242,7 @@ export function EditItemDialog({
                                             <select
                                                 value={mRefreshSec}
                                                 onChange={(e) => setMRefreshSec((Number(e.target.value) === 5 ? 5 : Number(e.target.value) === 10 ? 10 : 1) as 1 | 5 | 10)}
-                                                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none"
+                                                className="dark-select w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
                                             >
                                                 <option value={1}>{t('widgets:refreshSec1')}</option>
                                                 <option value={5}>{t('widgets:refreshSec5')}</option>
@@ -326,7 +326,7 @@ export function EditItemDialog({
                                         <select
                                             value={dRefreshSec}
                                             onChange={(e) => setDRefreshSec((Number(e.target.value) === 10 ? 10 : Number(e.target.value) === 30 ? 30 : 5) as 5 | 10 | 30)}
-                                            className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none"
+                                            className="dark-select w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
                                         >
                                             <option value={5}>{t('widgets:refreshSec5')}</option>
                                             <option value={10}>{t('widgets:refreshSec10')}</option>

@@ -29,6 +29,7 @@ export {
     normalizeCountryCodes,
     widgetKindFromUrl,
     widgetQueryFromUrl,
+    widgetCountries,
     safeParseJSON,
     fetchWithTimeout,
     ensureFourMarketSymbols,

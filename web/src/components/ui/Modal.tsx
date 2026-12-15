@@ -35,18 +35,23 @@ export function Modal({
     showCloseButton = true,
 }: ModalProps) {
     const [mounted, setMounted] = useState(open)
-    const [visible, setVisible] = useState(false)
+    const [entered, setEntered] = useState(false)
+    const visible = open && entered
     const panelRef = useRef<HTMLDivElement>(null)
     const previouslyFocusedRef = useRef<HTMLElement | null>(null)
 
     useEffect(() => {
         if (open) {
-            setMounted(true)
-            const id = window.requestAnimationFrame(() => setVisible(true))
+            const id = window.requestAnimationFrame(() => {
+                setMounted(true)
+                setEntered(true)
+            })
             return () => window.cancelAnimationFrame(id)
         }
-        setVisible(false)
-        const id = window.setTimeout(() => setMounted(false), 150)
+        const id = window.setTimeout(() => {
+            setMounted(false)
+            setEntered(false)
+        }, 150)
         return () => window.clearTimeout(id)
     }, [open])
 
@@ -113,7 +118,7 @@ export function Modal({
         return () => window.removeEventListener('keydown', onKeyDown)
     }, [open])
 
-    if (!mounted) return null
+    if (!open && !mounted) return null
 
     // Render via portal to escape any parent draggable elements
     return createPortal(

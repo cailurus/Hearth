@@ -2,12 +2,13 @@
  * useBackgroundRefresh - 背景刷新管理
  */
 
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useEffect } from 'react'
 import { fetchWithTimeout } from '../utils'
 
 interface UseBackgroundRefreshOptions {
     isAdmin: boolean
     currentProvider: string
+    interval?: string
     draftProvider?: string
 }
 
@@ -21,12 +22,29 @@ interface UseBackgroundRefreshResult {
 export function useBackgroundRefresh({
     isAdmin,
     currentProvider,
+    interval,
     draftProvider,
 }: UseBackgroundRefreshOptions): UseBackgroundRefreshResult {
     const [bgNonce, setBgNonce] = useState(0)
     const [refreshing, setRefreshing] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const refreshingRef = useRef(false)
+
+    useEffect(() => {
+        if (currentProvider === 'default' || currentProvider === 'default_video') return
+        const hours = currentProvider === 'bing_daily' ? 24 : Number(interval?.match(/^(1|3|6|12|24)h$/)?.[1])
+        if (!hours) return
+        // GET revalidates the server cache for both guests and admins.
+        const update = () => { if (!document.hidden) setBgNonce(Date.now()) }
+        const timer = window.setInterval(update, hours * 3600000)
+        document.addEventListener('visibilitychange', update)
+        window.addEventListener('online', update)
+        return () => {
+            window.clearInterval(timer)
+            document.removeEventListener('visibilitychange', update)
+            window.removeEventListener('online', update)
+        }
+    }, [currentProvider, interval])
 
     const refresh = useCallback(async () => {
         if (!isAdmin) return
@@ -68,14 +86,6 @@ export function useBackgroundRefresh({
             const nextNonce = Date.now()
             setBgNonce(nextNonce)
 
-            // Best-effort preload so the transition feels instant
-            try {
-                const nextUrl = `/api/background/image?v=${nextNonce}`
-                const img = new Image()
-                img.src = nextUrl
-            } catch {
-                // ignore — nonce is already updated, <img> will load it
-            }
         } catch (e) {
             setError(e instanceof Error ? e.message : 'failed')
         } finally {

@@ -16,7 +16,6 @@ interface AddItemDialogProps {
     groupId: string | null
     groupKind: 'system' | 'app' | 'bookmark'
     onSubmit: (data: AddItemData) => Promise<void>
-    defaultWeather?: WeatherSettings
 }
 
 interface AddItemData {
@@ -28,29 +27,18 @@ interface AddItemData {
     iconSource: string | null
 }
 
-const WIDGET_TYPES: { kind: WidgetKind; labelKey: string }[] = [
-    { kind: 'weather', labelKey: 'widgets:weather' },
-    { kind: 'timezones', labelKey: 'widgets:worldClock' },
-    { kind: 'metrics', labelKey: 'widgets:systemStatus' },
-    { kind: 'markets', labelKey: 'widgets:markets' },
-    { kind: 'holidays', labelKey: 'widgets:upcomingHolidays' },
-    { kind: 'docker', labelKey: 'widgets:docker' },
-    { kind: 'notes', labelKey: 'widgets:notes' },
-    { kind: 'rss', labelKey: 'widgets:rss' },
-    { kind: 'currency', labelKey: 'widgets:currency' },
-]
-
 const DEFAULT_WIDGET_CONFIG: Record<WidgetKind, object | null> = {
-    weather: { city: 'Shanghai, Shanghai, China', lat: 31.23234, lon: 121.4691 },
+    weather: { followDefault: true },
+    timezones: null,
     metrics: { showCpu: true, showMem: true, showDisk: true, showNet: true, refreshSec: 1 },
     markets: { symbols: ['BTC', 'ETH', 'AAPL', 'MSFT'] },
     holidays: { countries: ['CN', 'US'] },
-    timezones: null,
     docker: { refreshSec: 5 },
     notes: null,
     rss: { feeds: ['https://hnrss.org/frontpage', 'https://github.blog/feed/'] },
     currency: { pairs: ['USD-CNY', 'EUR-JPY', 'GBP-USD', 'EUR-USD'] },
 }
+const WIDGET_TYPES = Object.keys(DEFAULT_WIDGET_CONFIG) as WidgetKind[]
 
 function isValidUrl(str: string): boolean {
     try {
@@ -69,7 +57,6 @@ export function AddItemDialog({
     groupId,
     groupKind,
     onSubmit,
-    defaultWeather,
 }: AddItemDialogProps) {
     const { t, i18n } = useTranslation(['home', 'common', 'widgets'])
 
@@ -172,7 +159,9 @@ export function AddItemDialog({
             setLoading(true)
             try {
                 const widgetName = WIDGET_LABEL_KEYS[kind] ? t(WIDGET_LABEL_KEYS[kind] as never) : kind
-                const config = kind === 'weather' ? { ...weather, city: weather.city.trim() } : DEFAULT_WIDGET_CONFIG[kind]
+                const config = kind === 'weather' && weather.city.trim()
+                    ? { ...weather, city: weather.city.trim(), followDefault: false }
+                    : DEFAULT_WIDGET_CONFIG[kind]
                 await onSubmit({
                     groupId,
                     name: String(widgetName),
@@ -292,10 +281,10 @@ export function AddItemDialog({
                                 onChange={(city) => setWeather(weatherLocation(city))}
                                 onPick={(city, option) => setWeather(weatherLocation(city, option))}
                                 options={citySearch.options}
-                                placeholder={t('widgets:weatherCityPlaceholder')}
+                                placeholder={t('widgets:followDefault')}
                             />
                         </label>
-                        <button type="button" disabled={loading || !weather.city.trim()}
+                        <button type="button" disabled={loading}
                             onClick={() => handleAddWidget('weather')}
                             className="rounded-lg bg-white/10 px-4 py-2 text-sm hover:bg-white/20 disabled:opacity-50">
                             {t('widgets:add')}
@@ -303,22 +292,22 @@ export function AddItemDialog({
                     </div>
                 ) : (
                 <div className="grid grid-cols-3 gap-2">
-                    {WIDGET_TYPES.map((widget) => (
+                    {WIDGET_TYPES.map((kind) => (
                         <button
-                            key={widget.kind}
+                            key={kind}
                             onClick={() => {
-                                if (widget.kind === 'weather') {
-                                    setWeather(defaultWeather?.city ? { ...defaultWeather } : DEFAULT_WIDGET_CONFIG.weather as WeatherSettings)
+                                if (kind === 'weather') {
+                                    setWeather({ city: '' })
                                     setWeatherPicking(true)
                                 } else {
-                                    void handleAddWidget(widget.kind)
+                                    void handleAddWidget(kind)
                                 }
                             }}
                             disabled={loading}
                             className="h-10 rounded-lg border border-white/10 bg-black/40 px-2 text-xs hover:bg-black/30 disabled:opacity-50"
                         >
                             <div className="flex h-full w-full items-center justify-center text-center leading-tight">
-                                {WIDGET_LABEL_KEYS[widget.kind] ? t(WIDGET_LABEL_KEYS[widget.kind] as never) : widget.kind}
+                                {t(WIDGET_LABEL_KEYS[kind] as never)}
                             </div>
                         </button>
                     ))}

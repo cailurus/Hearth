@@ -38,7 +38,9 @@ func TestHolidayBundleReadAndParseFailuresAreExplicit(t *testing.T) {
 
 func TestHolidayBundleRefreshStartsWithoutDelayingFirstRead(t *testing.T) {
 	resetHolidayFixtureCache(t)
-	holidayYearCache.Set(holidayYearKey("CN", 2027), holidayYearData{HolidaySource: holidayAttribution("CN")})
+	if _, err := ensureBundledChinaYear(2027); err != nil {
+		t.Fatal(err)
+	}
 	release := make(chan struct{})
 	var calls atomic.Int32
 	useFeedFixtureTransport(t, func(req *http.Request) (*http.Response, error) {
@@ -51,7 +53,7 @@ func TestHolidayBundleRefreshStartsWithoutDelayingFirstRead(t *testing.T) {
 	})
 	start := time.Now()
 	out, err := UpcomingPublicHolidays(context.Background(), []string{"CN"}, time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC), 3)
-	if err != nil || len(out.Items) != 2 || !out.Refreshing || time.Since(start) > 500*time.Millisecond {
+	if err != nil || len(out.Items) != 3 || !out.Refreshing || time.Since(start) > 500*time.Millisecond {
 		t.Errorf("bundle initial read waited for upstream or hid refresh: %+v, %v", out, err)
 	}
 	waitFeedFixture(t, func() bool { return calls.Load() == 1 })
@@ -61,7 +63,7 @@ func TestHolidayBundleRefreshStartsWithoutDelayingFirstRead(t *testing.T) {
 		return ok && len(data.Items) == 1 && data.Items[0].LocalName == "更新测试节"
 	})
 	next, err := UpcomingPublicHolidays(context.Background(), []string{"CN"}, time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC), 3)
-	if err != nil || len(next.Items) != 1 || next.Items[0].Date != "2026-09-24" || next.Refreshing || calls.Load() != 1 {
+	if err != nil || len(next.Items) != 3 || next.Items[0].Date != "2026-09-24" || next.Refreshing || calls.Load() != 1 {
 		t.Fatalf("initial background update was not retained: %+v, %v; calls=%d", next, err, calls.Load())
 	}
 }

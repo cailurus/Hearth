@@ -50,11 +50,16 @@
     "upToDate": "已是最新",
     "data": "数据",
     "exportData": "导出数据",
-    "exportHint": "导出所有应用、分组和设置",
+    "exportHint": "导出应用、分组、设置和便签（最多 64 MiB）",
     "export": "导出",
     "importData": "导入数据",
-    "importHint": "从备份文件恢复，将覆盖现有数据",
+    "importHint": "选择备份文件，预览恢复后的数据量再确认。",
     "import": "导入",
     "importSuccess": "导入成功",
-    "importFailed": "导入失败"
+    "importFailed": "导入失败",
+    "importMode": "恢复方式",
+    "merge": "合并，按 ID 更新并保留本地其他数据",
+    "replace": "替换，删除备份之外的应用、分组、便签和设置",
+    "preview": "恢复后共有 {{groups}} 个分组、{{apps}} 个应用及组件、{{notes}} 条便签。确认恢复？",
+    "tooLarge": "备份不能超过 64 MiB"
 }

@@ -128,7 +128,7 @@ docker logs hearth | head -20
 - A first visit without any usable snapshot still needs a successful provider response. Timeouts, partial results, pending refreshes and source timestamps are shown explicitly. Manual RSS refresh bypasses the fresh cache.
 - Picking a weather city saves its coordinates. Existing city-only configurations remain supported through a bounded, cached lookup that does not fetch timezone data before weather.
 - Frankfurter v1 provides working-day **reference rates**, not bank buy/sell quotes. Market prices retain their actual currency and provider observation time; they are not guaranteed live trading data. Yahoo/CoinGecko prices remain memory-only, and deployments must comply with provider data-use terms.
-- A verified 2026 Chinese holiday calendar is included for offline startup, with its source license and provenance. Annual data is updated in the background; unpublished future holidays are not invented.
+- Verified Chinese holiday calendars for 2026 and 2027 ship with their license and provenance. Countdown dates follow the browser's time zone. Hearth refreshes published calendars in the background.
 - Chinese daily quotes use Hitokoto; English quotes use ZenQuotes. Provider attribution remains visible. No paid provider or shared API credential is enabled automatically.
 
 <details>
@@ -178,7 +178,7 @@ The self-hosted dashboard space has several mature options. Hearth is built for 
 Hearth can pick apps up from the labels on your running Docker
 containers and add them to the dashboard automatically — no UI clicks
 per service. Add a few labels to any container's `docker-compose.yml`
-and the app appears within ~30 seconds:
+to enable discovery:
 
 ```yaml
 services:
@@ -206,8 +206,9 @@ docker-compose unchanged. When both prefixes are set on the same
 container, `hearth.*` wins per-field.
 
 **Lifecycle:** Containers must be in `state="running"` to appear.
-Stopping or removing a container makes the app vanish from the
-dashboard within 30 seconds. Docker-discovered apps are read-only in
+The server checks labels every 30 seconds by default. Visible dashboards
+refresh the list every 30 seconds and on return to the tab. Additions and
+removals can take two polling cycles to appear. Docker-discovered apps are read-only in
 the UI (the backend refuses `PUT` / `DELETE` on them) — labels are the
 source of truth.
 
@@ -217,7 +218,7 @@ disable the polling loop entirely.
 ## 🛠️ Development
 
 ```bash
-# Prerequisites: Go 1.25+, Node.js 20+
+# Prerequisites: Go 1.25+, Node.js 26 (see web/.nvmrc)
 
 git clone https://github.com/cailurus/Hearth
 cd Hearth
@@ -240,6 +241,14 @@ data/
 ├── icons/       # Cached app icons
 └── cache/       # Background images
 ```
+
+### Upgrading from v0.8.1 to v0.9.0
+
+Stop the old container, copy the entire `/data` volume for rollback, then recreate the container with the same mount. Hearth migrates SQLite on startup. The runtime image serves the built web assets directly. Node.js and npm are build tools only.
+
+**Settings → Data** accepts v1 and v2 JSON backups up to 64 MiB. Both modes preview the resulting group, app and note counts. **Merge** is the default. It updates matching IDs and setting keys, keeps local additions and maps imported system widgets into the local system group. **Replace** clears groups, apps, notes and settings before restoring the backup in a single transaction. A backup without notes clears notes in this mode. Accounts, icon files and caches live outside the JSON backup. Keep the volume copy for a full restore.
+
+The original Shanghai weather card follows the site city when Hearth recognizes it by its original name, configuration and companion cards. To pin a city, select it in the widget editor. Clear the field to follow the site city again. Background images use a new per-source cache and may download again after upgrading.
 
 ### Persisting Data Across Container Updates
 

@@ -20,12 +20,19 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 /**
  * GET 请求
  */
-export async function apiGet<T>(path: string, opts?: { signal?: AbortSignal }): Promise<T> {
-    const res = await fetch(path, {
-        credentials: 'include',
-        signal: opts?.signal,
-    })
-    return parseJsonOrThrow<T>(res)
+export async function apiGet<T>(path: string, opts?: { signal?: AbortSignal; timeoutMs?: number }): Promise<T> {
+    const controller = new AbortController()
+    const abort = () => controller.abort()
+    if (opts?.signal?.aborted) abort()
+    opts?.signal?.addEventListener('abort', abort, { once: true })
+    const timeout = setTimeout(abort, opts?.timeoutMs ?? 30000)
+    try {
+        const res = await fetch(path, { credentials: 'include', signal: controller.signal })
+        return await parseJsonOrThrow<T>(res)
+    } finally {
+        clearTimeout(timeout)
+        opts?.signal?.removeEventListener('abort', abort)
+    }
 }
 
 /**

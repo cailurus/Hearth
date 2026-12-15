@@ -9,7 +9,11 @@ import (
 )
 
 func (s *Store) ListApps() ([]AppItem, error) {
-	rows, err := s.db.Query(`SELECT id, group_id, name, description, url, icon_path, icon_source, sort_order, created_at FROM apps ORDER BY group_id ASC, sort_order ASC, created_at ASC`)
+	return listApps(s.db)
+}
+
+func listApps(db queryer) ([]AppItem, error) {
+	rows, err := db.Query(`SELECT id, group_id, name, description, url, icon_path, icon_source, sort_order, created_at FROM apps ORDER BY group_id ASC, sort_order ASC, created_at ASC`)
 	if err != nil {
 		return nil, err
 	}
