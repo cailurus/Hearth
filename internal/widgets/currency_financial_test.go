@@ -264,7 +264,7 @@ func TestCurrencyIndependentRequestsAreConcurrentAndCoalesced(t *testing.T) {
 	}
 }
 
-func TestCurrencyPersistenceDoesNotPersistYahoo(t *testing.T) {
+func TestCurrencyPersistence(t *testing.T) {
 	resetFinancialTestState(t, func(r *http.Request) (*http.Response, error) {
 		return financialResponse(200, frankfurterFixture(r)), nil
 	})
@@ -280,7 +280,6 @@ func TestCurrencyPersistenceDoesNotPersistYahoo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	marketsTTLCache.Set("stock:AAPL", MarketQuote{Symbol: "AAPL", Price: 100, Currency: "USD", Source: "yahoo"})
 	dirs, err := os.ReadDir(root)
 	if err != nil || len(dirs) != 1 || dirs[0].Name() != "frankfurter-v1" {
 		t.Fatalf("unexpected financial disk cache: %v, %v", dirs, err)

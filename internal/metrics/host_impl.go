@@ -14,7 +14,8 @@ import (
 )
 
 type HostMetrics struct {
-	CollectedAt int64 `json:"collectedAt"`
+	CollectedAt int64    `json:"collectedAt"`
+	Unavailable []string `json:"unavailable,omitempty"`
 
 	CPUPercent float64 `json:"cpuPercent"`
 	CPUCores   int     `json:"cpuCores"`
@@ -77,6 +78,9 @@ func collectHost(ctx context.Context) (HostMetrics, error) {
 		} else if len(total) > 0 {
 			cpuPercent = total[0]
 		}
+		if err2 != nil || len(total) == 0 {
+			m.Unavailable = append(m.Unavailable, "cpu")
+		}
 	}
 	m.CPUPercent = cpuPercent
 
@@ -99,11 +103,14 @@ func collectHost(ctx context.Context) (HostMetrics, error) {
 		m.MemUsed = vm.Used
 		m.MemTotal = vm.Total
 		m.MemPercent = vm.UsedPercent
+	} else {
+		m.Unavailable = append(m.Unavailable, "memory")
 	}
 
 	diskUsage, err := disk.UsageWithContext(ctx, "/")
-	if err != nil {
+	if err != nil || diskUsage == nil {
 		recordErr("disk.usage", err)
+		m.Unavailable = append(m.Unavailable, "disk")
 		diskUsage = &disk.UsageStat{}
 	}
 	m.DiskUsed = diskUsage.Used
@@ -116,6 +123,8 @@ func collectHost(ctx context.Context) (HostMetrics, error) {
 	if len(ioCounters) > 0 {
 		sent = ioCounters[0].BytesSent
 		recv = ioCounters[0].BytesRecv
+	} else {
+		m.Unavailable = append(m.Unavailable, "network")
 	}
 	m.NetBytesSent = sent
 	m.NetBytesRecv = recv

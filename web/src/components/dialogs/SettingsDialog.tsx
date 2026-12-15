@@ -60,7 +60,7 @@ export function SettingsDialog({
     const [mode, setMode] = useState('merge')
     const [restoring, setRestoring] = useState(false)
     const citySearch = useCitySearch({
-        enabled: open && settingsTab === 'general',
+        enabled: open && settingsTab === 'general' && siteDraft?.weather.lat == null,
         query: siteDraft?.weather.city || '',
         lang: siteDraft?.language === 'en' ? 'en' : 'zh',
     })

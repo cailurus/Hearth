@@ -15,3 +15,11 @@ var DefaultClient = &http.Client{
 		IdleConnTimeout:     90 * time.Second,
 	},
 }
+
+// A slow feed may finish after the dashboard already returned partial data.
+// Reuse the transport and leave the shorter deadlines for interactive widgets.
+func fetchFeed(req *http.Request) (*http.Response, error) {
+	client := *DefaultClient
+	client.Timeout = feedLoadTimeout
+	return client.Do(req)
+}

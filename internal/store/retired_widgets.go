@@ -14,7 +14,7 @@ func isRetiredWidgetURL(raw string) bool {
 	if i := strings.IndexAny(raw, "?#"); i >= 0 {
 		raw = raw[:i]
 	}
-	return raw == "widget:deals"
+	return raw == "widget:deals" || raw == "widget:markets"
 }
 
 func removeRetiredWidgetApps(tx *sql.Tx) error {

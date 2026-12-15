@@ -22,7 +22,8 @@ for pass in upgrade restart; do
   start hearth:pr
   curl -fsS "$base/" | grep -q '<div id="root"'
   curl -fsS -b "$RUNNER_TEMP/cookies" "$base/api/notes" | jq -e 'length == 1 and .[0].content == "synthetic"'
-  curl -fsS "$base/api/apps" | jq -e 'length == 3 and any(.[]; .url == "widget:weather" and (.description | fromjson | .followDefault))'
+  curl -fsS "$base/api/apps" | jq -e 'length == 3 and any(.[]; .url == "widget:weather" and (.description | fromjson | .followDefault)) and any(.[]; .url == "widget:metrics" and (.description | fromjson | .refreshSec == 5))'
+  curl -fsS "$base/api/icons/lucide/search?q=server&limit=1" | jq -e 'length == 1 and .[0].name == "server"'
   curl -fsS "$base/api/groups" | jq -e 'map(select(.kind == "system")) | length == 1'
   if [[ $pass == upgrade ]]; then
     # Pad a real v0.8.1 export with JSON whitespace to exercise the exact HTTP limit.

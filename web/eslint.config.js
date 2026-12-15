@@ -26,7 +26,7 @@ export default defineConfig([
     rules: {
       'react-refresh/only-export-components': ['error', {
         allowExportNames: [
-          'currencyWidget', 'dockerWidget', 'holidaysWidget', 'marketsWidget',
+          'currencyWidget', 'dockerWidget', 'holidaysWidget',
           'notesWidget', 'rssWidget', 'timezonesWidget', 'weatherWidget',
           'useVpnModeEnabled', 'useWidgetData', 'useWidgetSlice',
         ],

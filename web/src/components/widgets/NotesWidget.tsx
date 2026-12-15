@@ -101,7 +101,7 @@ export function NotesWidget({ isAdmin }: NotesWidgetProps) {
                     <div className="flex items-center justify-end shrink-0 mb-1.5">
                         <button
                             onClick={() => { setSelectedNote(null); setModalOpen(true) }}
-                            className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white/70 hover:bg-white/20"
+                            className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-white/80 hover:bg-white/20"
                         >
                             +
                         </button>
@@ -126,7 +126,7 @@ export function NotesWidget({ isAdmin }: NotesWidgetProps) {
                                     <span className="inline-block h-1 w-1 shrink-0 rounded-full bg-white/30" />
                                     <span className="truncate">{note.title}</span>
                                 </div>
-                                <span className="shrink-0 text-[9px] text-white/30">{timeAgo(note.updatedAt, lang)}</span>
+                                <span className="shrink-0 text-[11px] text-white/70">{timeAgo(note.updatedAt, lang)}</span>
                             </button>
                         ))
                     )}

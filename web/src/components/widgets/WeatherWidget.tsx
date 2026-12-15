@@ -53,6 +53,8 @@ export function WeatherWidget({ data, error, cityName }: WeatherWidgetProps) {
 
         return <div className="flex h-full items-center justify-center"><Spinner size="sm" className="border-white/40" /></div>
     }
+    const defaultShanghai = ['Shanghai, Shanghai Municipality, China', 'Shanghai, Shanghai, China'].includes(data.city)
+    const city = lang === 'zh' && defaultShanghai ? '上海' : cityShort(data.city)
     const cond = weatherCodeLabel(data.weatherCode, lang)
 
     const daily = (Array.isArray(data.daily) ? data.daily : []).slice(0, 5)
@@ -65,7 +67,7 @@ export function WeatherWidget({ data, error, cityName }: WeatherWidgetProps) {
                     <WeatherGlyph code={data.weatherCode} windKph={data.windSpeedKph} size={44} />
                 </div>
                 <div className="col-span-4 min-w-0 flex flex-col justify-center">
-                    <div className="truncate text-sm font-semibold text-white">{cityShort(data.city) || t('configuredLocation')}</div>
+                    <div className="truncate text-sm font-semibold text-white">{city || t('configuredLocation')}</div>
                     <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-white/80">
                         <span className="text-lg sm:text-xl font-semibold text-white">{data.temperatureC.toFixed(1)}°C</span>
                         <span className="text-xs sm:text-sm text-white/70">{cond}</span>
@@ -79,11 +81,11 @@ export function WeatherWidget({ data, error, cityName }: WeatherWidgetProps) {
                 <div className="grid grid-cols-5 gap-1">
                     {daily.map((d) => (
                         <div key={d.date} className="flex flex-col items-center gap-0.5 text-center">
-                            <div className="text-[10px] sm:text-[11px] leading-tight text-white/65">{weekdayLabel(d.date, lang)}</div>
+                            <div className="text-[11px] leading-tight text-white/75">{weekdayLabel(d.date, lang)}</div>
                             <WeatherGlyph code={d.weatherCode ?? 0} windKph={0} size={32} />
-                            <div className="tabular-nums text-[10px] sm:text-[11px] leading-tight text-white/80">
+                            <div className="tabular-nums text-[11px] leading-tight text-white/80">
                                 <span className="text-white/90">{Math.round(d.tempMaxC)}°</span>
-                                <span className="text-white/50">/{Math.round(d.tempMinC)}°</span>
+                                <span className="text-white/75">/{Math.round(d.tempMinC)}°</span>
                             </div>
                         </div>
                     ))}

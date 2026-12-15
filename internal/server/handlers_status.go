@@ -14,7 +14,7 @@ import (
 
 type appStatus struct {
 	ID         string `json:"id"`
-	Status     string `json:"status"`     // "up" | "slow" | "down" | "unknown"
+	Status     string `json:"status"`     // "up" | "slow" | "error" | "down" | "unknown"
 	StatusCode int    `json:"statusCode"` // HTTP status code, 0 if unreachable
 	LatencyMs  int64  `json:"latencyMs"`
 }
@@ -88,6 +88,25 @@ var statusClient = &http.Client{
 	},
 }
 
+func probeApp(ctx context.Context, url string) appStatus {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	code, latency, err := probe(ctx, statusClient, http.MethodHead, url)
+	if err != nil && ctx.Err() == nil {
+		code, latency, err = probe(ctx, statusClient, http.MethodGet, url)
+	}
+	status := "up"
+	switch {
+	case err != nil:
+		status = classifyProbeError(err)
+	case code >= 500:
+		status = "error"
+	case latency > 2000:
+		status = "slow"
+	}
+	return appStatus{Status: status, StatusCode: code, LatencyMs: latency}
+}
+
 func (s *Server) handleGetAppsStatus(w http.ResponseWriter, r *http.Request) {
 	apps, err := s.store.ListApps()
 	if err != nil {
@@ -128,35 +147,14 @@ func (s *Server) handleGetAppsStatus(w http.ResponseWriter, r *http.Request) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			defer cancel()
-
-			// Try HEAD first; fall back to GET if HEAD fails entirely.
-			code, latency, err := probe(ctx, statusClient, http.MethodHead, url)
+			sample, _, err := s.appProbes.Load(r.Context(), url, func(ctx context.Context) (appStatus, error) {
+				return probeApp(ctx, url), nil
+			})
 			if err != nil {
-				code, latency, err = probe(ctx, statusClient, http.MethodGet, url)
+				sample.Status = "unknown"
 			}
-
-			// Any HTTP response (even 401/403/500) means the service is reachable.
-			// On error, distinguish network-layer unreachable ("unknown" — the
-			// server-side stack can't see the target, but the user's browser
-			// might) from app-level unhealthy ("down").
-			if err != nil {
-				results[idx] = appStatus{ID: id, Status: classifyProbeError(err), LatencyMs: latency}
-				return
-			}
-
-			status := "up"
-			if latency > 2000 {
-				status = "slow"
-			}
-
-			results[idx] = appStatus{
-				ID:         id,
-				Status:     status,
-				StatusCode: code,
-				LatencyMs:  latency,
-			}
+			sample.ID = id
+			results[idx] = sample
 		}(i, t.id, t.url)
 	}
 

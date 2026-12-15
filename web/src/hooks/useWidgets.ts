@@ -189,7 +189,7 @@ export function useWidgets({ apps, lang, notesKey, defaultCity, defaultLat, defa
 
     const metricIntervals = apps.filter((app) => widgetKindFromUrl(app.url) === 'metrics').map((app) => {
         const seconds = Number(safeParseJSON(app.description)?.refreshSec)
-        return (seconds === 5 || seconds === 10 ? seconds : 1) * 1000
+        return (seconds === 1 || seconds === 10 ? seconds : 5) * 1000
     })
     const metricsInterval = metricIntervals.length > 0 ? Math.min(...metricIntervals) : null
     useEffect(() => {
@@ -210,7 +210,9 @@ export function useWidgets({ apps, lang, notesKey, defaultCity, defaultLat, defa
                 const value = await apiGet<HostMetrics>('/api/metrics/host', { signal: controller.signal })
                 if (disposed) return
                 const previous = lastMetricsRef.current
-                if (previous && value.collectedAt > previous.collectedAt) {
+                if (value.unavailable?.includes('network') || previous?.unavailable?.includes('network')) {
+                    setNetRate(null)
+                } else if (previous && value.collectedAt > previous.collectedAt) {
                     const seconds = (value.collectedAt - previous.collectedAt) / 1000
                     setNetRate({
                         upBps: Math.max(0, value.netBytesSent - previous.netBytesSent) / seconds,
@@ -221,7 +223,11 @@ export function useWidgets({ apps, lang, notesKey, defaultCity, defaultLat, defa
                 setMetrics(value)
                 setMetricsErr(null)
             } catch (error) {
-                if (!disposed) setMetricsErr(error instanceof Error ? error.message : i18n.t('common:widgetError'))
+                if (disposed) return
+                lastMetricsRef.current = null
+                setNetRate(null)
+                setMetrics(null)
+                setMetricsErr(error instanceof Error ? error.message : i18n.t('common:widgetError'))
             } finally {
                 if (!disposed) timer = window.setTimeout(load, metricsInterval)
             }

@@ -5,7 +5,7 @@ import type { AppItem } from '../types'
 
 export interface AppStatusItem {
     id: string
-    status: 'up' | 'slow' | 'down' | 'unknown'
+    status: 'up' | 'slow' | 'error' | 'down' | 'unknown'
     statusCode: number
     latencyMs: number
 }
@@ -72,14 +72,14 @@ export function useAppStatus(
             map[item.id] = item
         }
 
-        // VPN compat mode: for any app whose URL host is private, override
-        // the backend result with a fresh browser probe. Public hosts
+        // VPN compat mode: for any app whose URL host is private, keep known
+        // HTTP errors, which an opaque browser response cannot detect. Public hosts
         // keep the backend result (we lose status codes / latency under
         // no-cors, which would be a regression for them).
         if (vpnMode) {
             const targets = appsRef.current.filter(
                 (a) => a.url.startsWith('http://') || a.url.startsWith('https://'),
-            ).filter((a) => isPrivateHost(hostOf(a.url)))
+            ).filter((a) => map[a.id]?.status !== 'error' && isPrivateHost(hostOf(a.url)))
 
             await Promise.all(targets.map(async (a) => {
                 const start = Date.now()

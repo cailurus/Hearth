@@ -91,14 +91,30 @@ var chineseToPinyin = map[string]string{
 	// Hong Kong, Macau, Taiwan
 	"香港": "hong kong", "澳门": "macau", "台北": "taipei", "高雄": "kaohsiung",
 	"台中": "taichung", "台南": "tainan", "新北": "new taipei",
+	// International cities
+	"纽约": "new york", "洛杉矶": "los angeles", "旧金山": "san francisco",
+	"芝加哥": "chicago", "伦敦": "london", "巴黎": "paris", "东京": "tokyo",
+	"首尔": "seoul", "新加坡": "singapore", "悉尼": "sydney", "墨尔本": "melbourne",
+	"温哥华": "vancouver", "多伦多": "toronto", "柏林": "berlin", "莫斯科": "moscow",
+	"迪拜": "dubai", "曼谷": "bangkok", "吉隆坡": "kuala lumpur",
 }
 
-// getPinyinVariant returns the pinyin version of a Chinese city name if available
-func getPinyinVariant(chinese string) string {
-	if pinyin, ok := chineseToPinyin[chinese]; ok {
-		return pinyin
+func cityQuery(city string) string {
+	if q := chineseToPinyin[city]; q != "" {
+		return q
 	}
-	return ""
+	return city
+}
+
+func (r geoResult) point() GeoPoint {
+	label := []string{strings.TrimSpace(r.Name)}
+	if admin := strings.TrimSpace(r.Admin1); admin != "" && admin != label[0] {
+		label = append(label, admin)
+	}
+	if country := strings.TrimSpace(r.Country); country != "" {
+		label = append(label, country)
+	}
+	return GeoPoint{Lat: *r.Latitude, Lon: *r.Longitude, DisplayName: strings.Join(label, ", "), Timezone: strings.TrimSpace(r.Timezone)}
 }
 
 func fetchGeo(ctx context.Context, q string, count int, language string) (geoPayload, error) {
@@ -161,10 +177,9 @@ func SearchCities(ctx context.Context, query string, count int, language string)
 	return results, err
 }
 
-// SearchCitiesOpenMeteo is the legacy implementation using Open-Meteo's geocoding API.
-// Kept as fallback since it includes timezone info directly.
+// SearchCitiesOpenMeteo requests a single localized result set, including timezones.
 func SearchCitiesOpenMeteo(ctx context.Context, query string, count int, language string) ([]GeoPoint, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	q := strings.TrimSpace(query)
 	if q == "" {
@@ -185,197 +200,17 @@ func SearchCitiesOpenMeteo(ctx context.Context, query string, count int, languag
 		count = 20
 	}
 
-	langNorm := normalizeGeoLanguage(language)
-	isCJKQuery := containsCJK(q)
-
-	// Collect results from multiple searches to handle Open-Meteo's inconsistent data
-	// Chinese search often misses major cities that English search finds correctly
-	type enrichedResult struct {
-		geoResult
-		NameZh   string // Simplified Chinese name
-		NameEn   string // English name
-		Admin1Zh string
-		Admin1En string
+	payload, err := fetchGeo(ctx, cityQuery(q), count*2, normalizeGeoLanguage(language))
+	if err != nil {
+		return nil, err
 	}
-
-	resultByID := make(map[int]*enrichedResult)
-
-	// Helper to merge results
-	mergeResults := func(payload geoPayload, isZh bool) {
-		for _, r := range payload.Results {
-			if r.ID == 0 {
-				continue
-			}
-			if existing, ok := resultByID[r.ID]; ok {
-				// Merge data
-				if isZh {
-					if existing.NameZh == "" {
-						existing.NameZh = strings.TrimSpace(r.Name)
-					}
-					if existing.Admin1Zh == "" {
-						existing.Admin1Zh = strings.TrimSpace(r.Admin1)
-					}
-				} else {
-					if existing.NameEn == "" {
-						existing.NameEn = strings.TrimSpace(r.Name)
-					}
-					if existing.Admin1En == "" {
-						existing.Admin1En = strings.TrimSpace(r.Admin1)
-					}
-				}
-				// Keep higher population
-				if r.Population > existing.Population {
-					existing.Population = r.Population
-				}
-			} else {
-				er := &enrichedResult{geoResult: r}
-				if isZh {
-					er.NameZh = strings.TrimSpace(r.Name)
-					er.Admin1Zh = strings.TrimSpace(r.Admin1)
-				} else {
-					er.NameEn = strings.TrimSpace(r.Name)
-					er.Admin1En = strings.TrimSpace(r.Admin1)
-				}
-				resultByID[r.ID] = er
-			}
-		}
-	}
-
-	// If the query is Chinese, also try searching with pinyin
-	// Open-Meteo's search works much better with pinyin for major Chinese cities
-	pinyinQuery := ""
-	if isCJKQuery {
-		pinyinQuery = getPinyinVariant(q)
-	}
-
-	// Fetch language variants concurrently under a single deadline. A failed
-	// variant must not turn an upstream outage into a successful empty result.
-	type searchVariant struct{ query, language string }
-	variants := []searchVariant{{q, "en"}, {q, "zh"}}
-	if pinyinQuery != "" {
-		variants = append(variants, searchVariant{pinyinQuery, "en"})
-	}
-	if langNorm == "zh" {
-		variants = append(variants, searchVariant{q, "zh-CN"})
-		if pinyinQuery != "" {
-			variants = append(variants, searchVariant{pinyinQuery, "zh-CN"}, searchVariant{pinyinQuery, "zh"})
-		}
-	}
-	type variantResult struct {
-		variant searchVariant
-		payload geoPayload
-		err     error
-	}
-	completed := make(chan variantResult, len(variants))
-	for _, variant := range variants {
-		go func() {
-			payload, err := fetchGeo(ctx, variant.query, count*2, variant.language)
-			completed <- variantResult{variant, payload, err}
-		}()
-	}
-	payloads := make(map[searchVariant]geoPayload, len(variants))
-	var upstreamErrors []error
-	for range variants {
-		result := <-completed
-		if result.err != nil {
-			upstreamErrors = append(upstreamErrors, result.err)
-		} else {
-			payloads[result.variant] = result.payload
-		}
-	}
-	if payloadEn, ok := payloads[searchVariant{q, "en"}]; ok {
-		mergeResults(payloadEn, false)
-	}
-
-	// If we have a pinyin variant, search with that too (much better results for major cities)
-	if pinyinQuery != "" {
-		if payloadPinyin, ok := payloads[searchVariant{pinyinQuery, "en"}]; ok {
-			mergeResults(payloadPinyin, false)
-		}
-	}
-
-	// Also search in Chinese (for local names)
-	if payloadZh, ok := payloads[searchVariant{q, "zh"}]; ok {
-		mergeResults(payloadZh, true)
-	}
-
-	// For Chinese display, also fetch zh-CN for simplified names
-	if langNorm == "zh" {
-		if payloadCN, ok := payloads[searchVariant{q, "zh-CN"}]; ok {
-			for _, r := range payloadCN.Results {
-				if r.ID == 0 {
-					continue
-				}
-				if existing, ok := resultByID[r.ID]; ok {
-					name := strings.TrimSpace(r.Name)
-					if name != "" {
-						existing.NameZh = name
-					}
-				}
-			}
-		}
-		// Also get Chinese names for pinyin search results
-		if pinyinQuery != "" {
-			// First get zh-CN for simplified city names
-			if payloadCN, ok := payloads[searchVariant{pinyinQuery, "zh-CN"}]; ok {
-				for _, r := range payloadCN.Results {
-					if r.ID == 0 {
-						continue
-					}
-					if existing, ok := resultByID[r.ID]; ok {
-						name := strings.TrimSpace(r.Name)
-						if name != "" && existing.NameZh == "" {
-							existing.NameZh = name
-						}
-					}
-				}
-			}
-			// Then get zh for proper admin1/country Chinese names
-			if payloadZhPinyin, ok := payloads[searchVariant{pinyinQuery, "zh"}]; ok {
-				for _, r := range payloadZhPinyin.Results {
-					if r.ID == 0 {
-						continue
-					}
-					if existing, ok := resultByID[r.ID]; ok {
-						admin1 := strings.TrimSpace(r.Admin1)
-						if admin1 != "" && existing.Admin1Zh == "" {
-							existing.Admin1Zh = admin1
-						}
-						// Also update country if not set
-						country := strings.TrimSpace(r.Country)
-						if country != "" && containsCJK(country) {
-							existing.Country = country
-						}
-					}
-				}
-			}
-		}
-	}
-
-	// If query is CJK but we got no results, the English search might have worked
-	// with pinyin, so we're good. If nothing found, return error.
-	if len(resultByID) == 0 {
-		if len(upstreamErrors) > 0 {
-			return nil, fmt.Errorf("city lookup unavailable: %w", errors.Join(upstreamErrors...))
-		}
-		return nil, ErrCityNotFound
-	}
-
-	// Convert to slice and sort by population (descending)
-	results := make([]*enrichedResult, 0, len(resultByID))
-	for _, r := range resultByID {
-		results = append(results, r)
-	}
-	sort.Slice(results, func(i, j int) bool {
-		left, right := matchesCityQualifier(query, results[i].geoResult), matchesCityQualifier(query, results[j].geoResult)
+	results := payload.Results
+	sort.SliceStable(results, func(i, j int) bool {
+		left, right := matchesCityQualifier(query, results[i]), matchesCityQualifier(query, results[j])
 		if left != right {
 			return left
 		}
-		// Higher population first
-		if results[i].Population != results[j].Population {
-			return results[i].Population > results[j].Population
-		}
-		return results[i].ID < results[j].ID
+		return results[i].Population > results[j].Population
 	})
 
 	// Deduplicate by approximate location (to 0.01 degree ≈ 1km)
@@ -398,51 +233,7 @@ func SearchCitiesOpenMeteo(ctx context.Context, query string, count int, languag
 		}
 		seen[key] = true
 
-		// Build display name based on language preference
-		var name, admin1, country string
-		if langNorm == "zh" {
-			name = r.NameZh
-			if name == "" {
-				name = r.NameEn
-			}
-			admin1 = r.Admin1Zh
-			if admin1 == "" {
-				admin1 = r.Admin1En
-			}
-			// Country in Chinese
-			country = strings.TrimSpace(r.Country)
-			if country == "China" {
-				country = "中国"
-			}
-		} else {
-			name = r.NameEn
-			if name == "" {
-				name = r.NameZh
-			}
-			admin1 = r.Admin1En
-			if admin1 == "" {
-				admin1 = r.Admin1Zh
-			}
-			country = strings.TrimSpace(r.Country)
-		}
-
-		if name == "" {
-			name = strings.TrimSpace(r.Name)
-		}
-
-		dn := name
-		if admin1 != "" && country != "" {
-			dn = dn + ", " + admin1 + ", " + country
-		} else if country != "" {
-			dn = dn + ", " + country
-		}
-
-		out = append(out, GeoPoint{
-			Lat:         *r.Latitude,
-			Lon:         *r.Longitude,
-			DisplayName: dn,
-			Timezone:    strings.TrimSpace(r.Timezone),
-		})
+		out = append(out, r.point())
 	}
 
 	if len(out) == 0 {

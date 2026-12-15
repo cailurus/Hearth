@@ -2,81 +2,27 @@ package server
 
 import (
 	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
+	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
-// Lucide icon metadata cache
-var (
-	lucideTagsCache     map[string][]string // icon name -> tags
-	lucideTagsCacheTime time.Time
-	lucideTagsMutex     sync.RWMutex
-	lucideTagsCacheTTL  = 24 * time.Hour
-)
-
-const lucideTagsURL = "https://unpkg.com/lucide-static@latest/tags.json"
-
-// fetchLucideTags fetches and caches the Lucide icon tags from CDN
-func fetchLucideTags() (map[string][]string, error) {
-	lucideTagsMutex.RLock()
-	if lucideTagsCache != nil && time.Since(lucideTagsCacheTime) < lucideTagsCacheTTL {
-		cache := lucideTagsCache
-		lucideTagsMutex.RUnlock()
-		return cache, nil
+// The production bundle and the Vite development server use the same lockfile.
+var fetchLucideTags = sync.OnceValues(func() (map[string][]string, error) {
+	body, err := os.ReadFile("web/dist/lucide/tags.json")
+	if os.IsNotExist(err) {
+		body, err = os.ReadFile("web/node_modules/lucide-static/tags.json")
 	}
-	lucideTagsMutex.RUnlock()
-
-	lucideTagsMutex.Lock()
-	defer lucideTagsMutex.Unlock()
-
-	// Double-check after acquiring write lock
-	if lucideTagsCache != nil && time.Since(lucideTagsCacheTime) < lucideTagsCacheTTL {
-		return lucideTagsCache, nil
-	}
-
-	client := &http.Client{Timeout: 15 * time.Second}
-	resp, err := client.Get(lucideTagsURL)
 	if err != nil {
-		// Return cached data if available, even if expired
-		if lucideTagsCache != nil {
-			return lucideTagsCache, nil
-		}
 		return nil, err
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		if lucideTagsCache != nil {
-			return lucideTagsCache, nil
-		}
-		return nil, fmt.Errorf("lucide tags: status %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
-	if err != nil {
-		if lucideTagsCache != nil {
-			return lucideTagsCache, nil
-		}
-		return nil, err
-	}
-
 	var tags map[string][]string
-	if err := json.Unmarshal(body, &tags); err != nil {
-		if lucideTagsCache != nil {
-			return lucideTagsCache, nil
-		}
-		return nil, err
-	}
-
-	lucideTagsCache = tags
-	lucideTagsCacheTime = time.Now()
-	return tags, nil
-}
+	err = json.Unmarshal(body, &tags)
+	return tags, err
+})
 
 type lucideSearchResult struct {
 	Name string   `json:"name"`
@@ -100,18 +46,18 @@ func (s *Server) handleSearchLucideIcons(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	var results []lucideSearchResult
+	results := make([]lucideSearchResult, 0)
 
 	// If no query, return popular icons
 	if query == "" {
 		popularIcons := []string{
-			"home", "settings", "user", "mail", "calendar", "clock", "search", "bell",
+			"house", "settings", "user", "mail", "calendar", "clock", "search", "bell",
 			"heart", "star", "bookmark", "folder", "file", "image", "camera", "video",
 			"music", "play", "globe", "map", "map-pin", "phone", "monitor", "laptop",
-			"shopping-cart", "credit-card", "dollar-sign", "trending-up", "bar-chart",
+			"shopping-cart", "credit-card", "dollar-sign", "trending-up", "chart-no-axes-column",
 			"code", "terminal", "database", "server", "hard-drive", "cpu", "layers",
 			"link", "external-link", "download", "upload", "share", "send", "inbox",
-			"trash", "edit", "copy", "check", "x", "plus", "minus", "lock", "key",
+			"trash", "square-pen", "copy", "check", "x", "plus", "minus", "lock", "key",
 		}
 		for _, name := range popularIcons {
 			if iconTags, ok := tags[name]; ok {
@@ -141,15 +87,26 @@ func (s *Server) handleSearchLucideIcons(w http.ResponseWriter, r *http.Request)
 			}
 		}
 
-		if len(results) >= limit {
-			break
-		}
 	}
 
-	// Sort results: exact name match first, then name contains, then tag match
-	// For simplicity, we'll just return as-is (Go maps are unordered anyway)
-
-	writeJSON(w, http.StatusOK, results)
+	// Prefer exact names, then name matches, then tag-only matches.
+	rank := func(name string) int {
+		if name == query {
+			return 0
+		}
+		if strings.Contains(name, query) {
+			return 1
+		}
+		return 2
+	}
+	sort.Slice(results, func(i, j int) bool {
+		a, b := results[i].Name, results[j].Name
+		if rank(a) != rank(b) {
+			return rank(a) < rank(b)
+		}
+		return a < b
+	})
+	writeJSON(w, http.StatusOK, results[:min(len(results), limit)])
 }
 
 // handleListAllLucideIcons handles GET /api/icons/lucide/all - returns all icon names
@@ -164,6 +121,7 @@ func (s *Server) handleListAllLucideIcons(w http.ResponseWriter, r *http.Request
 	for name := range tags {
 		names = append(names, name)
 	}
+	sort.Strings(names)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"icons": names,

@@ -14,7 +14,6 @@
 import type { WidgetSpec } from './types'
 import { currencyWidget } from '../components/widgets/CurrencyWidget'
 import { holidaysWidget } from '../components/widgets/HolidaysWidget'
-import { marketsWidget } from '../components/widgets/MarketsWidget'
 import { dockerWidget } from '../components/widgets/DockerWidget'
 import { weatherWidget } from '../components/widgets/WeatherWidget'
 import { rssWidget } from '../components/widgets/RSSWidget'
@@ -24,7 +23,6 @@ import { timezonesWidget } from '../components/widgets/TimezonesWidget'
 export const WIDGET_REGISTRY = [
     currencyWidget,
     holidaysWidget,
-    marketsWidget,
     dockerWidget,
     weatherWidget,
     rssWidget,

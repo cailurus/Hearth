@@ -39,7 +39,7 @@ export function useCitySearch({
         }
 
         const trimmed = (query || '').trim()
-        if (!trimmed) {
+        if (trimmed.length < 2) {
             setOptions([])
             setLoading(false)
             return
@@ -60,7 +60,7 @@ export function useCitySearch({
                 const unique = new Map<string, GeocodeResult>()
                 for (const result of res?.results || []) {
                     if (result.displayName && !unique.has(result.displayName)) {
-                        unique.set(result.displayName, { displayName: result.displayName, ...weatherCoordinates(result) })
+                        unique.set(result.displayName, { displayName: result.displayName, timezone: result.timezone, ...weatherCoordinates(result) })
                     }
                 }
                 setOptions([...unique.values()].slice(0, 12))

@@ -22,7 +22,6 @@ export interface GreetingSettings {
 
 export interface BackgroundSettings {
     provider: BackgroundProvider
-    unsplashQuery: string
     interval: string
     blur?: number
 }
@@ -103,6 +102,7 @@ export interface BackgroundInfo {
  * 天气数据
  */
 export interface Weather extends DataStatus {
+    observedAt?: number
     city: string
     temperatureC: number
     weatherCode: number
@@ -122,6 +122,7 @@ export interface WeatherDaily {
  * 主机指标
  */
 export interface HostMetrics {
+    unavailable?: Array<'cpu' | 'memory' | 'disk' | 'network'>
     collectedAt: number
     cpuPercent: number
     cpuCores: number
@@ -137,35 +138,15 @@ export interface HostMetrics {
 }
 
 /**
- * 市场行情
- */
-export interface MarketQuote {
-    symbol: string
-    kind: MarketKind
-    name?: string
-    price?: number
-    priceUsd?: number
-    currency?: string
-    observedAt?: number
-    fetchedAt?: number
-    source?: string
-    error?: string
-    stale?: boolean
-    pending?: boolean
-    changePct24h: number
-    series: number[]
-    totalSlots?: number
-}
-
-export interface MarketsResponse extends DataStatus {
-    fetchedAt: number
-    items: MarketQuote[]
-}
-
-/**
  * 假日
  */
 export interface HolidayItem {
+    startDate?: string
+    endDate?: string
+    daysOff?: number
+    workdays?: string[]
+    isWorkday?: boolean
+    actualDate?: string
     country: string
     date: string
     name: string
@@ -283,5 +264,3 @@ export type Language = 'zh' | 'en' | string
 export type GroupKind = 'system' | 'app' | string
 
 export type BackgroundProvider = 'bing' | 'bing_daily' | 'bing_random' | 'picsum' | 'default' | 'default_video' | string
-
-export type MarketKind = 'stock' | 'crypto' | string

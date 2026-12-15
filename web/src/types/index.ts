@@ -18,8 +18,6 @@ export type {
     Weather,
     WeatherDaily,
     HostMetrics,
-    MarketQuote,
-    MarketsResponse,
     HolidayItem,
     HolidaysResponse,
     HolidayCountry,
@@ -35,7 +33,6 @@ export type {
     Language,
     GroupKind,
     BackgroundProvider,
-    MarketKind,
 } from './models'
 
 // API 类型
@@ -46,8 +43,6 @@ export type {
     GeocodeResult,
     GeocodeResponse,
     TimezoneResolve,
-    MarketSymbolResult,
-    MarketSymbolSearchResponse,
     LoginRequest,
     ChangePasswordRequest,
     CreateGroupRequest,
@@ -67,7 +62,6 @@ export type {
     ClockConfig,
     MetricsConfig,
     WeatherConfig,
-    MarketsConfig,
     HolidaysConfig,
     TimezonesConfig,
     DragState,

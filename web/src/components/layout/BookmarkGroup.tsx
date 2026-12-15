@@ -8,6 +8,7 @@ import { Cog, Trash2 } from 'lucide-react'
 import type { AppItem } from '../../types'
 import { AppIcon } from '../cards/AppIcon'
 import { DockerBadge } from '../cards/DockerBadge'
+import type { AppStatusItem } from '../../hooks/useAppStatus'
 import { StatusDot } from '../ui/StatusDot'
 
 interface BookmarkGroupProps {
@@ -21,7 +22,7 @@ interface BookmarkGroupProps {
     onDeleteGroup: (groupId: string) => void
     onRenameGroup?: (groupId: string, name: string) => void
     onReorder: (groupId: string | null, ids: string[]) => Promise<void>
-    statusMap?: Record<string, { status: 'up' | 'slow' | 'down' | 'unknown' }>
+    statusMap?: Record<string, AppStatusItem>
 }
 
 export function BookmarkGroup({
@@ -211,7 +212,7 @@ export function BookmarkGroup({
                                             <DockerBadge className="absolute -top-1 -right-1 ring-1 ring-black/40" />
                                         ) : null}
                                         {st ? (
-                                            <StatusDot status={st.status} className="absolute -bottom-0.5 -right-0.5 ring-1 ring-black/40" />
+                                            <StatusDot status={st.status} statusCode={st.statusCode} className="absolute -bottom-0.5 -right-0.5 ring-1 ring-black/40" />
                                         ) : null}
                                     </div>
                                     <span className="truncate max-w-[120px]">{a.name}</span>

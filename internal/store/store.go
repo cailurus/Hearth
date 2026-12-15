@@ -21,12 +21,12 @@ func (s *Store) hasColumn(table, column string) (bool, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var (
-			cid        int
-			name       string
-			ctype      string
-			notnull    int
-			dfltValue  sql.NullString
-			pk         int
+			cid       int
+			name      string
+			ctype     string
+			notnull   int
+			dfltValue sql.NullString
+			pk        int
 		)
 		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dfltValue, &pk); err != nil {
 			return false, err
@@ -262,5 +262,8 @@ func ensureSystemGroup(tx *sql.Tx) error {
 			AND sibling.url IN ('widget:metrics','widget:timezones')
 			AND sibling.created_at BETWEEN apps.created_at AND apps.created_at+1)`,
 		DefaultWidgetDescriptions["widget:weather"])
-	return err
+	if err != nil {
+		return err
+	}
+	return migrateWidgetDefaults(tx)
 }

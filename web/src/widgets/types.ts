@@ -34,7 +34,7 @@ export interface WidgetSpec<TConfig = unknown, TData = unknown> {
     /**
      * Polling interval (ms) for fetchData:
      *  - number: fixed
-     *  - function: derived from cfg (docker uses cfg.refreshSec; markets fixed 5min)
+     *  - function: derived from cfg (docker uses cfg.refreshSec)
      *  - undefined: fetch once on mount / cfg change, no polling
      *
      * Only meaningful when fetchData is set.

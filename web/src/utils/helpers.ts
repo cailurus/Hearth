@@ -120,25 +120,6 @@ export async function fetchWithTimeout(
 }
 
 /**
- * 确保有 4 个市场符号
- */
-export function ensureFourMarketSymbols(
-    raw: unknown,
-    defaults: readonly string[] = ['BTC', 'ETH', 'AAPL', 'MSFT']
-): string[] {
-    const cleaned = (Array.isArray(raw) ? raw : [])
-        .map((s) => String(s ?? '').trim().toUpperCase())
-        .filter(Boolean)
-    const unique: string[] = []
-    for (const s of cleaned) {
-        if (unique.length >= 4) break
-        if (!unique.includes(s)) unique.push(s)
-    }
-    while (unique.length < 4) unique.push(defaults[unique.length] || 'BTC')
-    return unique.slice(0, 4)
-}
-
-/**
  * 判断是否为 widget 类型的 item
  */
 export function isWidgetItem(url: string): boolean {
@@ -174,94 +155,6 @@ export function displayGroupName(raw: string, lang: 'zh' | 'en'): string {
         return lang === 'en' ? 'System Widgets' : '系统组件'
 
     return s
-}
-
-/**
- * 计算时区偏移分钟数
- */
-function timeZoneOffsetMinutes(tz: string, d: Date): number {
-    const safeTz = normalizeIanaTimeZone(tz, 'UTC')
-    const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: safeTz,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hourCycle: 'h23',
-    }).formatToParts(d)
-    const y = Number(parts.find((p) => p.type === 'year')?.value || '0')
-    const m = Number(parts.find((p) => p.type === 'month')?.value || '1')
-    const da = Number(parts.find((p) => p.type === 'day')?.value || '1')
-    const hh = Number(parts.find((p) => p.type === 'hour')?.value || '0')
-    const mm = Number(parts.find((p) => p.type === 'minute')?.value || '0')
-    const ss = Number(parts.find((p) => p.type === 'second')?.value || '0')
-    const asUTC = Date.UTC(y, m - 1, da, hh, mm, ss)
-    return Math.round((asUTC - d.getTime()) / 60000)
-}
-
-/**
- * 计算时区差异元数据
- */
-export function tzDeltaMeta(
-    now: number,
-    localTz: string,
-    otherTz: string,
-): { dayLabel: string; offsetLabel: string; isDay: boolean } {
-    const d = new Date(now)
-    const safeLocal = normalizeIanaTimeZone(localTz, 'Asia/Shanghai')
-    const safeOther = normalizeIanaTimeZone(otherTz, 'UTC')
-
-    // 计算日期差异
-    const localParts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: safeLocal,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    }).formatToParts(d)
-    const otherParts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: safeOther,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    }).formatToParts(d)
-
-    const localKey = `${localParts.find((p) => p.type === 'year')?.value}-${localParts.find((p) => p.type === 'month')?.value}-${localParts.find((p) => p.type === 'day')?.value}`
-    const otherKey = `${otherParts.find((p) => p.type === 'year')?.value}-${otherParts.find((p) => p.type === 'month')?.value}-${otherParts.find((p) => p.type === 'day')?.value}`
-
-    const dayLabel = otherKey > localKey ? 'Tomorrow' : otherKey < localKey ? 'Yesterday' : 'Today'
-
-    const diffMin = timeZoneOffsetMinutes(safeOther, d) - timeZoneOffsetMinutes(safeLocal, d)
-    const diffHours = Math.round(diffMin / 60)
-    const abs = Math.abs(diffHours)
-    const suffix = abs === 1 ? 'HR' : 'HRS'
-    const offsetLabel = diffHours === 0 ? '0HRS' : `${diffHours > 0 ? '+' : '-'}${abs}${suffix}`
-
-    const otherHour = Number(
-        new Intl.DateTimeFormat('en-US', { timeZone: safeOther, hour: '2-digit', hourCycle: 'h23' })
-            .formatToParts(d)
-            .find((p) => p.type === 'hour')?.value || '0',
-    )
-    const isDay = otherHour >= 7 && otherHour <= 18
-
-    return { dayLabel, offsetLabel, isDay }
-}
-
-/**
- * 美化公司名称（转换全大写为首字母大写）
- */
-export function prettifyCompanyName(name: string): string {
-    const s = String(name || '').trim()
-    if (!s) return ''
-    const hasLetters = /[A-Za-z]/.test(s)
-    const isAllCaps = hasLetters && s === s.toUpperCase() && s !== s.toLowerCase()
-    if (!isAllCaps) return s
-    return s
-        .toLowerCase()
-        .split(/\s+/g)
-        .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
-        .join(' ')
 }
 
 /**

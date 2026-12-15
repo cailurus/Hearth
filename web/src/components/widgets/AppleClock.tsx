@@ -2,7 +2,7 @@
  * Apple 风格模拟时钟组件
  */
 
-import { normalizeIanaTimeZone } from '../../utils'
+import { useMemo } from 'react'
 
 interface AppleClockProps {
     now: number
@@ -12,16 +12,10 @@ interface AppleClockProps {
 
 export function AppleClock({ now, timezone, day }: AppleClockProps) {
     const d = new Date(now)
-    const safeTz = normalizeIanaTimeZone(timezone, 'UTC')
-    
-    const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: safeTz,
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hourCycle: 'h23',
-    }).formatToParts(d)
-    
+    const formatter = useMemo(() => new Intl.DateTimeFormat('en-US', {
+        timeZone: timezone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    }), [timezone])
+    const parts = formatter.formatToParts(d)
     const hh = Number(parts.find((p) => p.type === 'hour')?.value || '0')
     const mm = Number(parts.find((p) => p.type === 'minute')?.value || '0')
     const ss = Number(parts.find((p) => p.type === 'second')?.value || '0')
@@ -52,7 +46,7 @@ export function AppleClock({ now, timezone, day }: AppleClockProps) {
     ]
 
     return (
-        <div className={`h-[72px] w-[72px] rounded-full ${bg} ${fg} shadow-sm shadow-black/30 ring-1 ${day ? 'ring-white/10' : 'ring-white/5'}`}>
+        <div className={`aspect-square w-full max-w-[72px] rounded-full ${bg} ${fg} shadow-sm shadow-black/30 ring-1 ${day ? 'ring-white/10' : 'ring-white/5'}`}>
             <svg viewBox="0 0 100 100" className="h-full w-full" aria-hidden="true">
                 {numbers.map(({ n, x, y, big }) => (
                     <text

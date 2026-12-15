@@ -36,8 +36,7 @@
 - 🎨 **Frosted Glass UI** - Borderless glassmorphism card design with backdrop blur
 
 ### Widgets
-- 🌤️ **Weather** - Current weather with 7-day forecast (Open-Meteo, no API key needed)
-- 📈 **Market Ticker** - US stocks, HK stocks, and crypto prices with intraday sparkline charts (Yahoo Finance)
+- 🌤️ **Weather** - Current weather with a 5-day forecast (Open-Meteo, no API key needed)
 - 💱 **Currency Exchange** - Up to 4 currency pairs with 30-day history sparklines and flag emojis (Frankfurter API)
 - 📰 **RSS Feed** - Aggregate up to 10 RSS/Atom feeds with manual refresh, resizable height
 - 🕐 **World Clock** - Up to 4 configurable timezone clocks
@@ -49,7 +48,7 @@
 ### Personalization
 - 👋 **Greeting & Daily Quote** - Time-based greeting with daily quotes (Hitokoto in Chinese, ZenQuotes in English)
 - 🗓️ **Solar Terms** - Optional Chinese 24 solar terms display next to date (toggleable)
-- 🎨 **Dynamic Backgrounds** - Bing daily, random, Unsplash, Picsum, or video backgrounds
+- 🎨 **Dynamic Backgrounds** - Bing daily, random, Picsum, or video backgrounds
 - 🌓 **Bilingual UI** - Chinese and English with full i18n
 - 📱 **Mobile Friendly** - Responsive design for all devices
 - ✨ **Easter Eggs** - 5 hidden particle effects (snow, rain, sakura, firefly, shooting stars)
@@ -114,7 +113,6 @@ docker logs hearth | head -20
 | `HEARTH_COOKIE_SECURE` | `auto` | Secure cookie flag (`auto` / `true` / `false`) |
 | `HEARTH_DOCKER_SOCKET` | auto-detect | Docker socket path (auto-detects common paths) |
 | `HEARTH_INITIAL_PASSWORD` | _(unset)_ | Initial admin password. If unset, a 16-char random password is generated and printed to stdout (visible via `docker logs`). |
-| `HEARTH_COINGECKO_API_KEY` | _(unset)_ | Optional CoinGecko Demo API key for crypto fallback/search. Kept on the server, never returned to the browser. Without it the existing anonymous fallback remains best-effort. Observe your provider quota; 429 responses are backed off rather than retried aggressively. |
 | `HEARTH_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed cross-origin URLs. The default permits the bundled Vite dev server only; production deployments serve the frontend from the same origin and need no override unless using a separate domain. |
 | `HEARTH_DOCKER_ALLOW_PATTERNS` | _(unset)_ | Comma-separated regex allowlist for container names that may receive `start`/`stop`/`restart` actions. Empty = allow any container the daemon exposes. Example: `^(jellyfin|sonarr|radarr)$`. Mismatches are denied with 403 and recorded to the audit log. |
 | `HEARTH_DOCKER_LABEL_INTERVAL` | `30s` | Poll interval for `hearth.*`/`homepage.*` label discovery. `0s` (or `0`) disables the loop entirely. |
@@ -126,9 +124,11 @@ docker logs hearth | head -20
 - Widgets load independently. A failed refresh retains usable previous data and displays a warning instead of turning a provider failure into a zero price or an endless loading placeholder.
 - Weather, resolved locations, reference exchange rates, RSS metadata, annual holiday data and quotes use bounded snapshots under `$HEARTH_DATA_DIR/widget-cache`. The existing Docker data volume preserves them across restarts. Expired but usable snapshots are displayed while one background refresh runs; data beyond the retention limit is not presented as current.
 - A first visit without any usable snapshot still needs a successful provider response. Timeouts, partial results, pending refreshes and source timestamps are shown explicitly. Manual RSS refresh bypasses the fresh cache.
-- Picking a weather city saves its coordinates. Existing city-only configurations remain supported through a bounded, cached lookup that does not fetch timezone data before weather.
-- Frankfurter v1 provides working-day **reference rates**, not bank buy/sell quotes. Market prices retain their actual currency and provider observation time; they are not guaranteed live trading data. Yahoo/CoinGecko prices remain memory-only, and deployments must comply with provider data-use terms.
-- Verified Chinese holiday calendars for 2026 and 2027 ship with their license and provenance. Countdown dates follow the browser's time zone. Hearth refreshes published calendars in the background.
+- City search and forecasts use [Open-Meteo](https://open-meteo.com/). The weather card reuses the selected coordinates and world clocks reuse the time zone. Hearth resolves and caches older city-only entries on demand.
+- [Frankfurter v1](https://frankfurter.dev/) provides reference rates. Refreshes follow the European Central Bank's weekday publication schedule.
+- The 2026 and 2027 Chinese holiday calendars work offline. Each break shows its date range, duration and surrounding make-up workdays. Other countries use nationwide holidays from [Nager.Date v4](https://nagerholidays.com/). US dates follow the Monday–Friday federal schedule and include the original date when observance shifts. Countdowns use the browser's time zone.
+- New RSS cards start with SSPAI and Hacker News in Chinese, or Hacker News in English. The list reserves space for one story from each available feed when possible.
+- System metrics refresh every 5 seconds and Docker every 10 seconds by default. Polling pauses on hidden pages and concurrent screens share samples. Lucide icons and their search index ship with the image for offline use.
 - Chinese daily quotes use Hitokoto; English quotes use ZenQuotes. Provider attribution remains visible. No paid provider or shared API credential is enabled automatically.
 
 <details>
@@ -249,6 +249,10 @@ Stop the old container, copy the entire `/data` volume for rollback, then recrea
 **Settings → Data** accepts v1 and v2 JSON backups up to 64 MiB. Both modes preview the resulting group, app and note counts. **Merge** is the default. It updates matching IDs and setting keys, keeps local additions and maps imported system widgets into the local system group. **Replace** clears groups, apps, notes and settings before restoring the backup in a single transaction. A backup without notes clears notes in this mode. Accounts, icon files and caches live outside the JSON backup. Keep the volume copy for a full restore.
 
 The original Shanghai weather card follows the site city when Hearth recognizes it by its original name, configuration and companion cards. To pin a city, select it in the widget editor. Clear the field to follow the site city again. Background images use a new per-source cache and may download again after upgrading.
+
+- The original 1-second system card moves to 5 seconds. Hearth preserves edited intervals and custom feeds. RSS cards matching the exact old preset switch to the language-specific defaults and drop GitHub Blog.
+- Upgrades remove the retired Markets card, which covered both stocks and cryptocurrencies. Restores skip this card. Export a backup before upgrading to keep a copy of your watchlist. The separate currency card remains available.
+- Legacy Unsplash Source backgrounds use a cached image when available and fall back to the built-in background. To play a local video offline, mount a directory containing `rain.mp4` with `-v /path/to/videos:/hearth/web/dist/assets/videos:ro` and select the default video background.
 
 ### Persisting Data Across Container Updates
 

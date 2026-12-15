@@ -49,7 +49,7 @@ export function OnboardingWizard({
     const [appUrl, setAppUrl] = useState('')
     const [weather, setWeather] = useState<WeatherSettings>(settings?.weather || { city: '' })
     const citySearch = useCitySearch({
-        enabled: open && step === 'weatherCity',
+        enabled: open && step === 'weatherCity' && weather.lat == null,
         query: weather.city,
         lang: language,
     })
@@ -94,7 +94,7 @@ export function OnboardingWizard({
                     if (cur !== bgProvider) {
                         await onSaveSettings({
                             ...settings,
-                            background: { ...(settings.background ?? { provider: 'default', unsplashQuery: '', refreshHours: 24, blur: 3 }), provider: bgProvider },
+                            background: { ...(settings.background ?? { provider: 'default', refreshHours: 24, blur: 3 }), provider: bgProvider },
                         })
                     }
                     break

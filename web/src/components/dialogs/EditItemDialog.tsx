@@ -7,13 +7,11 @@ import { useTranslation } from 'react-i18next'
 import { Modal } from '../ui/Modal'
 import { Spinner } from '../ui/Spinner'
 import { CityPicker } from '../pickers/CityPicker'
-import { MarketSymbolPicker } from '../pickers/MarketSymbolPicker'
 import { HolidayCountryTags } from '../pickers/HolidayCountryTags'
 import { MetricsHistoryPanel } from '../widgets/MetricsHistoryPanel'
 import { IconPicker, LucideIconDisplay } from '../ui/IconPicker'
 import { Image as ImageIcon, Loader2 } from 'lucide-react'
 import type { AppItem, GeocodeResult } from '../../types'
-import { DEFAULT_MARKET_SYMBOLS } from '../../utils'
 
 interface EditItemDialogProps {
     open: boolean
@@ -40,7 +38,7 @@ interface EditItemDialogProps {
     saveItem: (e: FormEvent) => void
     // Widget kind
     widgetKind: import('../../types').WidgetKind | null
-    // Widget save callback (for weather, timezones, markets)
+    // Widget save callback (for weather, timezones)
     onSaveWidget?: () => Promise<void>
     widgetSaving?: boolean
     // Weather
@@ -60,13 +58,6 @@ interface EditItemDialogProps {
     setMShowDisk: (v: boolean) => void
     mShowNet: boolean
     setMShowNet: (v: boolean) => void
-    // Markets
-    mkSymbols: string[]
-    setMkSymbols: React.Dispatch<React.SetStateAction<string[]>>
-    mkQueries: string[]
-    setMkQueries: React.Dispatch<React.SetStateAction<string[]>>
-    ensureFourMarketSymbols: (raw: string[]) => string[]
-    // Holidays
     hCountryCodes: string[]
     setHCountryCodes: (v: string[]) => void
     hCountryQuery: string
@@ -74,7 +65,6 @@ interface EditItemDialogProps {
     // Timezones
     tzClocks: Array<{ city: string; timezone: string }>
     setTzClocks: React.Dispatch<React.SetStateAction<Array<{ city: string; timezone: string }>>>
-    resolveCityToTimezoneEn: (city: string) => Promise<{ city: string; timezone: string }>
     // Docker
     dRefreshSec: 5 | 10 | 30
     setDRefreshSec: (v: 5 | 10 | 30) => void
@@ -128,18 +118,12 @@ export function EditItemDialog({
     setMShowDisk,
     mShowNet,
     setMShowNet,
-    mkSymbols,
-    setMkSymbols,
-    mkQueries,
-    setMkQueries,
-    ensureFourMarketSymbols,
     hCountryCodes,
     setHCountryCodes,
     hCountryQuery,
     setHCountryQuery,
     tzClocks,
     setTzClocks,
-    resolveCityToTimezoneEn,
     dRefreshSec,
     setDRefreshSec,
     rssFeeds,
@@ -214,7 +198,7 @@ export function EditItemDialog({
                                                     setWCity(v)
                                                 }}
                                                 onPick={(picked, option) => {
-                                                    setCityQuery(picked)
+                                                    setCityQuery('')
                                                     pickWCity(picked, option)
                                                 }}
                                                 options={cityOptions}
@@ -258,54 +242,6 @@ export function EditItemDialog({
                                     </div>
                                 </div>
                                 <MetricsHistoryPanel />
-                            </div>
-                        ) : widgetKind === 'markets' ? (
-                            <div className="space-y-4">
-                                <div className="rounded-xl border border-white/10 bg-black/40 p-3">
-                                    <div className="mb-2 text-sm font-semibold text-white/80">{t('widgets:markets')}</div>
-                                    <div className="grid grid-cols-1 gap-3">
-                                        {Array.from({ length: 4 }).map((_, idx) => (
-                                            <label key={idx} className="block text-sm">
-                                                <div className="mb-1 text-white/70">{t('widgets:marketsSearchSelect')} {idx + 1}</div>
-                                                <MarketSymbolPicker
-                                                    value={String(mkSymbols[idx] ?? '')}
-                                                    query={String(mkQueries[idx] ?? '')}
-                                                    onQueryChange={(q) =>
-                                                        setMkQueries((prev) => {
-                                                            const next = Array.isArray(prev) ? prev.slice() : []
-                                                            while (next.length < 4) next.push('')
-                                                            next[idx] = q
-                                                            return next
-                                                        })
-                                                    }
-                                                    onSelect={(picked) => {
-                                                        setMkSymbols((prev) => {
-                                                            const next = Array.isArray(prev) ? prev.slice() : []
-                                                            while (next.length < 4) next.push(DEFAULT_MARKET_SYMBOLS[next.length] || 'BTC')
-                                                            next[idx] = picked
-                                                            return ensureFourMarketSymbols(next)
-                                                        })
-                                                        setMkQueries((prev) => {
-                                                            const next = Array.isArray(prev) ? prev.slice() : []
-                                                            while (next.length < 4) next.push(DEFAULT_MARKET_SYMBOLS[next.length] || 'BTC')
-                                                            next[idx] = picked
-                                                            return next.slice(0, 4)
-                                                        })
-                                                    }}
-                                                    placeholder={DEFAULT_MARKET_SYMBOLS[idx] || ''}
-                                                />
-                                            </label>
-                                        ))}
-                                    </div>
-                                </div>
-                                <button
-                                    type="button"
-                                    disabled={widgetSaving}
-                                    onClick={() => onSaveWidget?.()}
-                                    className="flex items-center justify-center rounded-lg bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20 disabled:opacity-60 min-w-[64px]"
-                                >
-                                    {widgetSaving ? <Spinner size="sm" /> : t('common:save')}
-                                </button>
                             </div>
                         ) : widgetKind === 'holidays' ? (
                             <div className="rounded-xl border border-white/10 bg-black/40 p-3">
@@ -505,27 +441,12 @@ export function EditItemDialog({
                                                         value={c.city}
                                                         onChange={(v) => {
                                                             setCityQuery(v)
-                                                            setTzClocks((prev) => prev.map((x, i) => (i === idx ? { ...x, city: v } : x)))
+                                                            setTzClocks((prev) => prev.map((x, i) => (i === idx ? { city: v, timezone: '' } : x)))
                                                         }}
-                                                        onPick={(picked) => {
-                                                            void (async () => {
-                                                                try {
-                                                                    const r = await resolveCityToTimezoneEn(picked)
-                                                                    setTzClocks((prev) =>
-                                                                        prev.map((x, i) =>
-                                                                            i === idx
-                                                                                ? {
-                                                                                    ...x,
-                                                                                    city: r.city,
-                                                                                    timezone: r.timezone || x.timezone,
-                                                                                }
-                                                                                : x,
-                                                                        ),
-                                                                    )
-                                                                } catch {
-                                                                    // keep user input
-                                                                }
-                                                            })()
+                                                        onPick={(city, option) => {
+                                                            setCityQuery('')
+                                                            setTzClocks(prev => prev.map((clock, i) =>
+                                                                i === idx ? { city, timezone: option?.timezone || '' } : clock))
                                                         }}
                                                         options={cityOptions}
                                                     />

@@ -32,8 +32,20 @@ func serveDefaultBackground(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+// Old volumes and imported backups can reference retired providers.
+func normalizeBackgroundProvider(provider string) string {
+	switch provider {
+	case "bing":
+		return "bing_daily"
+	case "", "unsplash":
+		return "default"
+	default:
+		return provider
+	}
+}
+
 func (s *Server) handleGetBackground(w http.ResponseWriter, r *http.Request) {
-	provider := s.getStringSetting(kvBackgroundProvider, "default")
+	provider := normalizeBackgroundProvider(s.getStringSetting(kvBackgroundProvider, "default"))
 	writeJSON(w, http.StatusOK, backgroundInfo{
 		Provider: provider,
 		ImageURL: "/api/background/image",
@@ -45,14 +57,23 @@ func (s *Server) handleGetBackgroundImage(w http.ResponseWriter, r *http.Request
 	// Manual refresh should always take effect immediately.
 	w.Header().Set("Cache-Control", "no-store")
 
-	provider := s.getStringSetting(kvBackgroundProvider, "default")
+	stored := s.getStringSetting(kvBackgroundProvider, "default")
+	if stored == "unsplash" {
+		query := s.getStringSetting("settings.background.unsplash.query", "")
+		for _, prefix := range []string{"bg:v2:unsplash:", "bg:unsplash:"} {
+			if entry, ok, err := s.store.GetBackgroundCache(prefix + query); err == nil && ok {
+				path := filepath.Join(s.cfg.DataDir, "cache", entry.FilePath)
+				if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+					http.ServeFile(w, r, path)
+					return
+				}
+			}
+		}
+	}
+	provider := normalizeBackgroundProvider(stored)
 	intervalStr := s.getStringSetting(kvBackgroundInterval, "0")
 	interval, _ := time.ParseDuration(intervalStr)
 
-	// Backward compatibility: "bing" behaves like daily.
-	if provider == string(background.ProviderBing) {
-		provider = string(background.ProviderBingDaily)
-	}
 	// Fresh-install default: use the repo-shipped background and do not fetch remotely.
 	if provider == "default" || provider == "default_video" {
 		if serveDefaultBackground(w, r) {
@@ -63,11 +84,6 @@ func (s *Server) handleGetBackgroundImage(w http.ResponseWriter, r *http.Request
 	}
 
 	cacheKey := "bg:v2:" + provider
-	var query string
-	if provider == string(background.ProviderUnsplash) {
-		query = s.getStringSetting(kvBackgroundUnsplashQuery, "")
-		cacheKey += ":" + query
-	}
 
 	// staleFile tracks the path to a previously-cached image whose freshness
 	// window has elapsed. If the upstream fetch below fails, we'd rather
@@ -95,7 +111,7 @@ func (s *Server) handleGetBackgroundImage(w http.ResponseWriter, r *http.Request
 		slog.Warn("background cache lookup failed", "provider", provider, "error", err)
 	}
 
-	imgURL, err := s.resolveBackgroundURL(r.Context(), provider, query)
+	imgURL, err := s.resolveBackgroundURL(r.Context(), provider)
 	if err != nil {
 		slog.Warn("background URL resolution failed", "provider", provider, "error", err)
 		if s.serveStaleOrDefault(w, r, staleFile, provider) {
@@ -138,12 +154,10 @@ func (s *Server) serveStaleOrDefault(w http.ResponseWriter, r *http.Request, sta
 	return false
 }
 
-func (s *Server) resolveBackgroundURL(ctx context.Context, provider, query string) (string, error) {
+func (s *Server) resolveBackgroundURL(ctx context.Context, provider string) (string, error) {
 	switch provider {
 	case string(background.ProviderPicsum):
 		return s.bgSvc.ResolvePicsumURL()
-	case string(background.ProviderUnsplash):
-		return s.bgSvc.ResolveUnsplashURL(query)
 	case string(background.ProviderBingRandom):
 		return s.bgSvc.ResolveBingRandomURL(ctx)
 	case string(background.ProviderBingDaily), string(background.ProviderBing), "":
@@ -158,15 +172,9 @@ func (s *Server) handleRefreshBackground(w http.ResponseWriter, r *http.Request)
 	if provider == "" {
 		provider = s.getStringSetting(kvBackgroundProvider, "default")
 	}
-	if provider == string(background.ProviderBing) {
-		provider = string(background.ProviderBingDaily)
-	}
+	provider = normalizeBackgroundProvider(provider)
+
 	cacheKey := "bg:v2:" + provider
-	var query string
-	if provider == string(background.ProviderUnsplash) {
-		query = s.getStringSetting(kvBackgroundUnsplashQuery, "")
-		cacheKey += ":" + query
-	}
 
 	// Default provider: nothing remote to fetch.
 	if provider == "default" || provider == "default_video" {
@@ -179,7 +187,7 @@ func (s *Server) handleRefreshBackground(w http.ResponseWriter, r *http.Request)
 	ctx, cancel := context.WithTimeout(r.Context(), 14*time.Second)
 	defer cancel()
 
-	imgURL, err := s.resolveBackgroundURL(ctx, provider, query)
+	imgURL, err := s.resolveBackgroundURL(ctx, provider)
 	if err != nil {
 		slog.Warn("background refresh URL resolution failed", "provider", provider, "error", err)
 		writeError(w, http.StatusBadGateway, "failed to fetch background")

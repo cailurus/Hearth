@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -32,13 +33,19 @@ type NextHoliday struct {
 }
 
 type HolidayItem struct {
-	Country   string `json:"country"`
-	Date      string `json:"date"`
-	Name      string `json:"name"`
-	LocalName string `json:"localName"`
-	DaysUntil int    `json:"daysUntil"`
-	Source    string `json:"source"`
-	SourceURL string `json:"sourceUrl"`
+	StartDate  string   `json:"startDate,omitempty"`
+	EndDate    string   `json:"endDate,omitempty"`
+	DaysOff    int      `json:"daysOff,omitempty"`
+	Workdays   []string `json:"workdays,omitempty"`
+	IsWorkday  bool     `json:"isWorkday,omitempty"`
+	ActualDate string   `json:"actualDate,omitempty"`
+	Country    string   `json:"country"`
+	Date       string   `json:"date"`
+	Name       string   `json:"name"`
+	LocalName  string   `json:"localName"`
+	DaysUntil  int      `json:"daysUntil"`
+	Source     string   `json:"source"`
+	SourceURL  string   `json:"sourceUrl"`
 }
 
 type HolidaySource struct {
@@ -60,14 +67,16 @@ type HolidayCountry struct {
 }
 
 type nagerHoliday struct {
-	Date      string `json:"date"`
-	LocalName string `json:"localName"`
-	Name      string `json:"name"`
+	ActualDate string `json:"actualDate,omitempty"`
+	Date       string `json:"date"`
+	LocalName  string `json:"localName"`
+	Name       string `json:"name"`
 }
 
 type holidayYearData struct {
-	Items     []nagerHoliday `json:"items"`
-	Published bool           `json:"published"`
+	Workdays  map[string][]string `json:"workdays,omitempty"`
+	Items     []nagerHoliday      `json:"items"`
+	Published bool                `json:"published"`
 	HolidaySource
 }
 
@@ -133,7 +142,7 @@ type chinaHolidayCN struct {
 	Days []struct {
 		Name     string `json:"name"`
 		Date     string `json:"date"`
-		IsOffDay bool   `json:"isOffDay"`
+		IsOffDay *bool  `json:"isOffDay"`
 	} `json:"days"`
 }
 
@@ -159,14 +168,14 @@ func chinaHolidayEnglishName(local string) string {
 }
 
 func holidayYearKey(country string, year int) string {
-	return fmt.Sprintf("%s|%d", country, year)
+	return fmt.Sprintf("v4|%s|%d", country, year)
 }
 
 func holidayAttribution(country string) HolidaySource {
 	if country == "CN" {
 		return HolidaySource{"holiday-cn", "https://github.com/NateScarlet/holiday-cn"}
 	}
-	return HolidaySource{"Nager.Date", "https://date.nager.at/"}
+	return HolidaySource{"Nager.Date", "https://nagerholidays.com/"}
 }
 
 func parseChinaHolidayYear(body []byte, year int) (holidayYearData, error) {
@@ -174,18 +183,23 @@ func parseChinaHolidayYear(body []byte, year int) (holidayYearData, error) {
 	if err := json.Unmarshal(body, &payload); err != nil || payload.Year != year || payload.Days == nil {
 		return holidayYearData{}, errors.New("holiday-cn: invalid annual calendar")
 	}
-	out := holidayYearData{Items: make([]nagerHoliday, 0), HolidaySource: holidayAttribution("CN")}
+	out := holidayYearData{Workdays: make(map[string][]string), Items: make([]nagerHoliday, 0), HolidaySource: holidayAttribution("CN")}
 	for _, day := range payload.Days {
 		date, err := parseISODateUTC(day.Date)
 		local := strings.TrimSpace(day.Name)
-		if err != nil || date.Year() < year-1 || date.Year() > year+1 || local == "" {
+		if err != nil || date.Year() < year-1 || date.Year() > year+1 || local == "" || day.IsOffDay == nil {
 			return holidayYearData{}, errors.New("holiday-cn: invalid holiday date or name")
 		}
-		if day.IsOffDay {
+		if !*day.IsOffDay {
+			out.Workdays[local] = append(out.Workdays[local], date.Format(time.DateOnly))
+		} else {
 			out.Items = append(out.Items, nagerHoliday{
 				Date: date.Format("2006-01-02"), LocalName: local, Name: chinaHolidayEnglishName(local),
 			})
 		}
+	}
+	for _, days := range out.Workdays {
+		sort.Strings(days)
 	}
 	out.Published = len(out.Items) > 0
 	sort.Slice(out.Items, func(i, j int) bool { return out.Items[i].Date < out.Items[j].Date })
@@ -199,7 +213,7 @@ func fetchHolidayJSON(ctx context.Context, endpoint, source string) ([]byte, err
 	}
 	req.Header.Set("User-Agent", "Hearth/1.0")
 	req.Header.Set("Accept", "application/json")
-	resp, err := DefaultClient.Do(req)
+	resp, err := fetchFeed(req)
 	if err != nil {
 		return nil, fmt.Errorf("%s: request failed", source)
 	}
@@ -220,7 +234,7 @@ func fetchHolidayYear(ctx context.Context, country string, year int) (holidayYea
 	}
 	defer func() { <-holidayFetchSlots }()
 	source := holidayAttribution(country)
-	endpoint := fmt.Sprintf("https://date.nager.at/api/v3/PublicHolidays/%d/%s", year, country)
+	endpoint := fmt.Sprintf("https://nagerholidays.com/api/v4/Holidays/%s/%d", country, year)
 	if country == "CN" {
 		endpoint = fmt.Sprintf("https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/%d.json", year)
 	}
@@ -231,21 +245,102 @@ func fetchHolidayYear(ctx context.Context, country string, year int) (holidayYea
 	if country == "CN" {
 		return parseChinaHolidayYear(body, year)
 	}
-	var items []nagerHoliday
-	if err := json.Unmarshal(body, &items); err != nil || items == nil {
+	return parseNagerYear(body, country, year)
+}
+
+func parseNagerYear(body []byte, country string, year int) (holidayYearData, error) {
+	var rows []struct {
+		Date     string   `json:"date"`
+		Name     string   `json:"name"`
+		Country  string   `json:"countryCode"`
+		National *bool    `json:"nationalHoliday"`
+		Types    []string `json:"holidayTypes"`
+	}
+	if err := json.Unmarshal(body, &rows); err != nil || rows == nil {
 		return holidayYearData{}, errors.New("Nager.Date: invalid annual calendar")
 	}
-	for i := range items {
-		day, err := parseISODateUTC(items[i].Date)
-		items[i].Name = strings.TrimSpace(items[i].Name)
-		items[i].LocalName = strings.TrimSpace(items[i].LocalName)
-		if err != nil || day.Year() < year-1 || day.Year() > year+1 || (items[i].Name == "" && items[i].LocalName == "") {
-			return holidayYearData{}, errors.New("Nager.Date: invalid holiday date or name")
+	items := make([]nagerHoliday, 0, len(rows))
+	for _, row := range rows {
+		day, err := parseISODateUTC(row.Date)
+		name := strings.TrimSpace(row.Name)
+		if err != nil || day.Year() < year-1 || day.Year() > year+1 || name == "" || row.National == nil || row.Country != country || len(row.Types) == 0 {
+			return holidayYearData{}, errors.New("Nager.Date: invalid v4 holiday")
 		}
-		items[i].Date = day.Format("2006-01-02")
+		// Country-level cards have no state selector. US federal bank holidays
+		// include Columbus Day, which has a separate regional Public entry.
+		if !*row.National || !(slices.Contains(row.Types, "Public") || (country == "US" && slices.Contains(row.Types, "Bank"))) {
+			continue
+		}
+		item := nagerHoliday{Name: name, Date: day.Format(time.DateOnly)}
+		if country == "US" {
+			// OPM's standard Mon–Fri calendar observes Saturday on Friday and Sunday on Monday.
+			switch day.Weekday() {
+			case time.Saturday:
+				day = day.AddDate(0, 0, -1)
+			case time.Sunday:
+				day = day.AddDate(0, 0, 1)
+			}
+			if observed := day.Format(time.DateOnly); observed != item.Date {
+				item.ActualDate, item.Date = item.Date, observed
+			}
+		}
+		items = append(items, item)
 	}
+	source := holidayAttribution(country)
 	sort.Slice(items, func(i, j int) bool { return items[i].Date < items[j].Date })
 	return holidayYearData{Items: items, Published: len(items) > 0, HolidaySource: source}, nil
+}
+
+// Collapse consecutive days before filtering on today, preserving the start
+// and full duration even when the dashboard opens in the middle of a break.
+func calendarEvents(country string, data holidayYearData, today time.Time) []HolidayItem {
+	source := holidayAttribution(country)
+	var events []HolidayItem
+	for i := 0; i < len(data.Items); i++ {
+		holiday := data.Items[i]
+		start, err := parseISODateUTC(holiday.Date)
+		if err != nil {
+			continue
+		}
+		end := start
+		for country == "CN" && i+1 < len(data.Items) {
+			next := data.Items[i+1]
+			tomorrow := end.AddDate(0, 0, 1)
+			if next.LocalName != holiday.LocalName || next.Date != tomorrow.Format(time.DateOnly) {
+				break
+			}
+			end = tomorrow
+			i++
+		}
+		item := HolidayItem{Country: country, Name: holiday.Name, LocalName: holiday.LocalName, ActualDate: holiday.ActualDate, Source: source.Source, SourceURL: source.SourceURL}
+		workdays := data.Workdays[holiday.LocalName]
+		if end.Before(today) {
+			// A makeup day can still be ahead after the holiday has ended.
+			for _, date := range workdays {
+				day, err := parseISODateUTC(date)
+				if err == nil && !day.Before(today) {
+					item.IsWorkday = true
+					item.Date = date
+					item.DaysUntil = int(day.Sub(today).Hours() / 24)
+					events = append(events, item)
+				}
+			}
+			continue
+		}
+		if country == "CN" {
+			item.StartDate = start.Format(time.DateOnly)
+			item.EndDate = end.Format(time.DateOnly)
+			item.DaysOff = int(end.Sub(start).Hours()/24) + 1
+			item.Workdays = workdays
+		}
+		if start.Before(today) {
+			start = today
+		}
+		item.Date = start.Format(time.DateOnly)
+		item.DaysUntil = int(start.Sub(today).Hours() / 24)
+		events = append(events, item)
+	}
+	return events
 }
 
 // UpcomingPublicHolidays derives countdowns from annual snapshots on every call.
@@ -315,16 +410,7 @@ func UpcomingPublicHolidays(ctx context.Context, countryCodes []string, now time
 			} else {
 				anyOK = true
 			}
-			for _, holiday := range result.value.Items {
-				day, parseErr := parseISODateUTC(holiday.Date)
-				if parseErr != nil || day.Before(today) {
-					continue
-				}
-				candidates = append(candidates, HolidayItem{
-					Country: cc[i/2], Date: holiday.Date, Name: holiday.Name, LocalName: holiday.LocalName,
-					DaysUntil: int(day.Sub(today).Hours() / 24), Source: source.Source, SourceURL: source.SourceURL,
-				})
-			}
+			candidates = append(candidates, calendarEvents(cc[i/2], result.value, today)...)
 		}
 		if err != nil {
 			out.SourceErrors = append(out.SourceErrors, FeedSourceError{loads[i].source, err.Error()})
@@ -353,6 +439,9 @@ func UpcomingPublicHolidays(ctx context.Context, countryCodes []string, now time
 	seen := map[string]bool{}
 	for _, candidate := range candidates {
 		key := candidate.Country + "|" + candidate.Name + "|" + candidate.LocalName
+		if candidate.IsWorkday {
+			key += "|work|" + candidate.Date
+		}
 		if seen[key] {
 			continue
 		}
@@ -369,8 +458,8 @@ func UpcomingPublicHolidays(ctx context.Context, countryCodes []string, now time
 }
 
 func ListHolidayCountries(ctx context.Context) ([]HolidayCountry, error) {
-	list, _, err := holidayCountriesTTLCache.Load(ctx, "countries", func(ctx context.Context) ([]HolidayCountry, error) {
-		body, err := fetchHolidayJSON(ctx, "https://date.nager.at/api/v3/AvailableCountries", "Nager.Date")
+	list, _, err := holidayCountriesTTLCache.Load(ctx, "countries-v4", func(ctx context.Context) ([]HolidayCountry, error) {
+		body, err := fetchHolidayJSON(ctx, "https://nagerholidays.com/api/v4/Countries/Available", "Nager.Date")
 		if err != nil {
 			return nil, err
 		}

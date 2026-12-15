@@ -7,7 +7,6 @@ import (
 )
 
 // ConfigurePersistence is called once by the application before serving requests.
-// Financial market data is deliberately excluded from disk snapshots.
 func ConfigurePersistence(root string) error {
 	if strings.TrimSpace(root) == "" {
 		return errors.New("widget cache directory is required")

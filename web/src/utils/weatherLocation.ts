@@ -11,8 +11,9 @@ export function widgetWeather(saved: Record<string, unknown> | null, legacy: URL
     return { city: queryCity, ...weatherCoordinates(lat && lon ? { lat: Number(lat), lon: Number(lon) } : null) }
 }
 
-export function weatherExpired(data: { fetchedAt?: number } | null, now = Date.now()): boolean {
-    return !data?.fetchedAt || now - data.fetchedAt * 1000 >= 24 * 60 * 60 * 1000
+export function weatherExpired(data: { fetchedAt?: number, observedAt?: number } | null, now = Date.now()): boolean {
+    const timestamp = data?.observedAt || data?.fetchedAt
+    return !timestamp || now - timestamp * 1000 >= 24 * 60 * 60 * 1000
 }
 
 export function weatherCoordinates(value: { lat?: unknown; lon?: unknown } | null | undefined): Pick<WeatherSettings, 'lat' | 'lon'> {

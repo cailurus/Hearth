@@ -75,12 +75,13 @@ func (s *Server) handleSearchCity(w http.ResponseWriter, r *http.Request) {
 	}
 	type cityResult struct {
 		DisplayName string  `json:"displayName"`
+		Timezone    string  `json:"timezone,omitempty"`
 		Lat         float64 `json:"lat"`
 		Lon         float64 `json:"lon"`
 	}
 	res := make([]cityResult, 0, len(list))
 	for _, pt := range list {
-		res = append(res, cityResult{DisplayName: pt.DisplayName, Lat: pt.Lat, Lon: pt.Lon})
+		res = append(res, cityResult{DisplayName: pt.DisplayName, Timezone: pt.Timezone, Lat: pt.Lat, Lon: pt.Lon})
 	}
 	writeJSON(w, http.StatusOK, struct {
 		widgets.DataStatus

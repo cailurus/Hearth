@@ -1,33 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { isPrivateHost } from '../../utils'
 import { useVpnModeEnabled } from '../../contexts/VpnModeContext'
 
-// Lucide CDN URL for SVG icons - pinned version for security
-const LUCIDE_CDN_BASE = 'https://unpkg.com/lucide-static@0.460.0/icons'
-
-// Cache for loaded SVGs (with size limit)
-const svgCache = new Map<string, string>()
-const SVG_CACHE_MAX = 200
-
-/** Strip potentially dangerous elements and attributes from SVG markup */
-function sanitizeSvg(raw: string): string {
-    return raw
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/\son\w+\s*=\s*"[^"]*"/gi, '')
-        .replace(/\son\w+\s*=\s*'[^']*'/gi, '')
-        .replace(/<use[^>]*href\s*=\s*["'][^#][^"']*["'][^>]*\/?>/gi, '')
-}
-
-function cacheSvg(key: string, value: string) {
-    if (svgCache.size >= SVG_CACHE_MAX) {
-        // Evict oldest half
-        const keys = Array.from(svgCache.keys())
-        for (let i = 0; i < keys.length / 2; i++) {
-            svgCache.delete(keys[i])
-        }
-    }
-    svgCache.set(key, value)
-}
+import { LocalIcon } from '../ui/LocalIcon'
 
 export interface AppIconProps {
     iconPath: string | null
@@ -47,7 +22,7 @@ export interface AppIconProps {
 /**
  * App icon component with error handling fallback
  * Supports:
- * - Lucide icons (iconPath starts with "lucide:") - loaded from CDN
+ * - Lucide icons (iconPath starts with "lucide:")
  * - Regular image icons (server-cached)
  * - VPN compat mode: when iconPath is empty and appUrl points at a
  *   private host, try the app's own /favicon.ico via the browser
@@ -74,7 +49,7 @@ function IconImage({ iconPath, name, size = 'md', appUrl }: AppIconProps) {
 
         return (
             <div className={boxClass} style={boxStyle}>
-                <LucideIcon name={iconName} size={lucidePx} />
+                <LocalIcon name={iconName} size={lucidePx} className="text-white/80" fallback={name.slice(0, 1).toUpperCase()} />
             </div>
         )
     }
@@ -131,65 +106,6 @@ function IconImage({ iconPath, name, size = 'md', appUrl }: AppIconProps) {
             style={boxStyle}
             loading="lazy"
             onError={() => setHasError(true)}
-        />
-    )
-}
-
-/**
- * Lucide icon component that loads SVG from CDN.
- * Uses a single numeric `size` (px) to avoid Tailwind/inline-style conflicts.
- */
-function LucideIcon({ name, size = 20 }: { name: string; size?: number }) {
-    const [error, setError] = useState(false)
-
-    const kebabName = name
-        .replace(/([a-z])([A-Z])/g, '$1-$2')
-        .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2')
-        .toLowerCase()
-
-    const [svg, setSvg] = useState<string | null>(() => svgCache.get(kebabName) || null)
-    useEffect(() => {
-        if (svg) return
-
-        let mounted = true
-        const loadSvg = async () => {
-            try {
-                const res = await fetch(`${LUCIDE_CDN_BASE}/${kebabName}.svg`)
-                if (res.ok && mounted) {
-                    const text = sanitizeSvg(await res.text())
-                    cacheSvg(kebabName, text)
-                    setSvg(text)
-                } else if (mounted) {
-                    setError(true)
-                }
-            } catch {
-                if (mounted) setError(true)
-            }
-        }
-        loadSvg()
-
-        return () => { mounted = false }
-    }, [kebabName, svg])
-
-    if (error) {
-        return <span style={{ width: size, height: size, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>?</span>
-    }
-
-    if (!svg) {
-        return <span style={{ width: size, height: size, display: 'inline-block' }} />
-    }
-
-    // Replace any existing width/height and set our own to guarantee a square.
-    const processed = svg
-        .replace(/width="[^"]*"/, `width="${size}"`)
-        .replace(/height="[^"]*"/, `height="${size}"`)
-        .replace(/stroke="[^"]*"/g, 'stroke="currentColor"')
-
-    return (
-        <span
-            className="text-white/80"
-            style={{ display: 'inline-flex', width: size, height: size }}
-            dangerouslySetInnerHTML={{ __html: processed }}
         />
     )
 }

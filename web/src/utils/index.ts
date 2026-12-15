@@ -4,7 +4,6 @@
 
 // 常量
 export {
-    DEFAULT_MARKET_SYMBOLS,
     DEFAULT_TIMEZONE,
     WIDGET_URL_PREFIX,
 } from './constants'
@@ -32,12 +31,9 @@ export {
     widgetCountries,
     safeParseJSON,
     fetchWithTimeout,
-    ensureFourMarketSymbols,
     isWidgetItem,
     isSystemGroup,
     displayGroupName,
-    tzDeltaMeta,
-    prettifyCompanyName,
     clocksFromCfg,
     DEFAULT_CLOCKS,
 } from './helpers'
@@ -53,13 +49,6 @@ export {
 } from './weather'
 
 export type { WeatherKind } from './weather'
-
-// 市场相关
-export {
-    normalizeMarketSymbol,
-} from './markets'
-
-export type { KnownMarketSymbol } from './markets'
 
 export { isPrivateHost } from './network'
 
