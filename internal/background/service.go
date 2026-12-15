@@ -2,8 +2,10 @@ package background
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"mime"
@@ -58,8 +60,11 @@ type ImageResult struct {
 }
 
 // Fetches an image and stores it to cacheDir, returning the cached filename.
-func (s *Service) FetchToFile(ctx context.Context, imageURL string) (ImageResult, error) {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
+func (s *Service) FetchToFile(ctx context.Context, cacheKey, imageURL string) (ImageResult, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
+	if err != nil {
+		return ImageResult{}, err
+	}
 	req.Header.Set("User-Agent", "Hearth/0.1")
 	resp, err := s.client.Do(req)
 	if err != nil {
@@ -77,24 +82,31 @@ func (s *Service) FetchToFile(ctx context.Context, imageURL string) (ImageResult
 
 	ext := extFromMime(mt)
 	if ext == "" {
-		ext = ".jpg"
+		return ImageResult{}, errors.New("unsupported image type")
 	}
 
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	const limit = 8 << 20
+	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return ImageResult{}, err
 	}
-	if len(b) == 0 {
-		return ImageResult{}, errors.New("empty")
+	if len(b) == 0 || len(b) > limit {
+		return ImageResult{}, errors.New("invalid image size")
 	}
 
-	name := "background" + ext
+	name := fmt.Sprintf("background-%x%s", sha256.Sum256([]byte(cacheKey)), ext)
 	full := filepath.Join(s.cacheDir, name)
-	tmp := full + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	tmp, err := os.CreateTemp(s.cacheDir, ".background-*")
+	if err != nil {
 		return ImageResult{}, err
 	}
-	if err := os.Rename(tmp, full); err != nil {
+	defer os.Remove(tmp.Name())
+	_, writeErr := tmp.Write(b)
+	closeErr := tmp.Close()
+	if err := errors.Join(writeErr, closeErr, ctx.Err()); err != nil {
+		return ImageResult{}, err
+	}
+	if err := os.Rename(tmp.Name(), full); err != nil {
 		return ImageResult{}, err
 	}
 	return ImageResult{FileName: name, MimeType: mt}, nil

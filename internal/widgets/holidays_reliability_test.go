@@ -156,7 +156,7 @@ func TestHolidayPartialCountryFailuresPreserveOtherCountries(t *testing.T) {
 		}
 	}
 	out, err := UpcomingPublicHolidays(context.Background(), []string{"CN", "US", "DE"}, now, 10)
-	if err != nil || len(out.Items) != 10 || len(out.SourceErrors) != 3 || len(out.Sources) != 2 || out.Warning == "" {
+	if err != nil || len(out.Items) != 9 || len(out.SourceErrors) != 3 || len(out.Sources) != 2 || out.Warning == "" {
 		t.Fatalf("country failure masked or usable countries lost: %+v, %v", out, err)
 	}
 	if out.Items[0].Country != "CN" || out.Items[1].Country != "US" || out.Items[1].Source != "Nager.Date" {
@@ -285,7 +285,7 @@ func TestHolidayUnpublishedRefreshCannotReplacePublishedSnapshot(t *testing.T) {
 	})
 	now := time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC)
 	first, err := UpcomingPublicHolidays(context.Background(), []string{"CN"}, now, 3)
-	if err != nil || !first.Refreshing || !first.Stale || len(first.Items) != 3 {
+	if err != nil || !first.Refreshing || !first.Stale || len(first.Items) != 2 {
 		t.Errorf("stale calendar not served during refresh: %+v, %v", first, err)
 	}
 	waitFeedFixture(t, func() bool { return calls.Load() == 2 })

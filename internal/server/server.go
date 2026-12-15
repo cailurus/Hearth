@@ -321,7 +321,6 @@ func (s *Server) buildRouter() chi.Router {
 		r.Get("/api/icons/lucide/all", s.handleListAllLucideIcons)
 
 		r.Get("/api/background", s.handleGetBackground)
-		r.Get("/api/background/image", s.handleGetBackgroundImage)
 
 		r.Get("/api/metrics/host", s.handleGetHostMetrics)
 		r.Get("/api/metrics/history", s.handleGetMetricsHistory)
@@ -341,6 +340,7 @@ func (s *Server) buildRouter() chi.Router {
 	// ── Slow group: anything that proxies to a third-party HTTP service ──
 	r.Group(func(r chi.Router) {
 		r.Use(slow)
+		r.Get("/api/background/image", s.handleGetBackgroundImage)
 
 		r.With(s.requireAdmin).Post("/api/icon/resolve", s.handleResolveIcon)
 		r.With(s.requireAdmin).Post("/api/background/refresh", s.handleRefreshBackground)
