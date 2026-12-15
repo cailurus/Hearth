@@ -15,31 +15,31 @@ import (
 
 // Container holds information about a single Docker container.
 type Container struct {
-	ID         string  `json:"id"`
-	Name       string  `json:"name"`
-	Image      string  `json:"image"`
-	Status     string  `json:"status"`
-	State      string  `json:"state"`
-	UpSince    string  `json:"upSince"`
-	StatsAvailable bool `json:"statsAvailable"`
-	CpuPercent float64 `json:"cpuPercent"`
-	MemUsed    uint64  `json:"memUsed"`
-	MemLimit   uint64  `json:"memLimit"`
-	MemPercent float64 `json:"memPercent"`
-	NetRx      uint64  `json:"netRx"`
-	NetTx      uint64  `json:"netTx"`
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Image          string  `json:"image"`
+	Status         string  `json:"status"`
+	State          string  `json:"state"`
+	UpSince        string  `json:"upSince"`
+	StatsAvailable bool    `json:"statsAvailable"`
+	CpuPercent     float64 `json:"cpuPercent"`
+	MemUsed        uint64  `json:"memUsed"`
+	MemLimit       uint64  `json:"memLimit"`
+	MemPercent     float64 `json:"memPercent"`
+	NetRx          uint64  `json:"netRx"`
+	NetTx          uint64  `json:"netTx"`
 }
 
 // Response is the API response returned to the frontend.
 type Response struct {
-	Available     bool        `json:"available"`
-	Containers    []Container `json:"containers"`
-	StatsIncomplete bool `json:"statsIncomplete"`
-	TotalCpu      float64     `json:"totalCpu"`
-	TotalMemUsed  uint64      `json:"totalMemUsed"`
-	TotalMemLimit uint64      `json:"totalMemLimit"`
-	CollectedAt   int64       `json:"collectedAt"`
-	Error         string      `json:"error,omitempty"`
+	Available       bool        `json:"available"`
+	Containers      []Container `json:"containers"`
+	StatsIncomplete bool        `json:"statsIncomplete"`
+	TotalCpu        float64     `json:"totalCpu"`
+	TotalMemUsed    uint64      `json:"totalMemUsed"`
+	TotalMemLimit   uint64      `json:"totalMemLimit"`
+	CollectedAt     int64       `json:"collectedAt"`
+	Error           string      `json:"error,omitempty"`
 }
 
 // Client communicates with the Docker daemon over a Unix socket.
@@ -195,13 +195,13 @@ func (c *Client) Collect(ctx context.Context) Response {
 	}
 
 	return Response{
-		Available:     true,
-		Containers:    containers,
+		Available:       true,
+		Containers:      containers,
 		StatsIncomplete: incomplete,
-		TotalCpu:      totalCpu,
-		TotalMemUsed:  totalMemUsed,
-		TotalMemLimit: totalMemLimit,
-		CollectedAt:   time.Now().UnixMilli(),
+		TotalCpu:        totalCpu,
+		TotalMemUsed:    totalMemUsed,
+		TotalMemLimit:   totalMemLimit,
+		CollectedAt:     time.Now().UnixMilli(),
 	}
 }
 

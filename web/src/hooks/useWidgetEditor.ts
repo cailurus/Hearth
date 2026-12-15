@@ -440,7 +440,7 @@ export function useWidgetEditor({
             let description: string | null = null
 
             if (kind === 'weather') {
-                description = JSON.stringify(locationSnapshot.city ? locationSnapshot : { followDefault: true })
+                description = JSON.stringify(locationSnapshot.city ? { ...locationSnapshot, followDefault: false } : { followDefault: true })
             } else if (kind === 'markets') {
                 const symbols = ensureFourMarketSymbols(symbolsSnapshot)
                 description = JSON.stringify({ symbols })

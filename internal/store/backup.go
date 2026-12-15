@@ -148,21 +148,24 @@ func normalizeBackup(tx *sql.Tx, p *Export) error {
 	}
 	p.Groups = groups
 	p.Apps = slices.Clone(p.Apps)
+	matched := map[string]bool{}
 	for i, a := range p.Apps {
 		if a.GroupID == nil || !foreign[*a.GroupID] {
 			continue
 		}
 		p.Apps[i].GroupID = &systemID
-		if _, ok := DefaultWidgetDescriptions[a.URL]; !ok {
+		if _, ok := DefaultWidgetDescriptions[a.URL]; !ok || matched[a.URL] {
 			continue
 		}
-		// A same-ID restore takes precedence over matching a seed.
+		// Only the first card of each kind can be a local seed. A user can
+		// deliberately add another card with the exact same name and config.
+		matched[a.URL] = true
 		_, err := tx.Exec(`DELETE FROM apps WHERE id = (
-			SELECT id FROM apps WHERE group_id=? AND name=? AND url=? AND description=?
-			AND icon_path IS NULL AND icon_source IS NULL ORDER BY sort_order LIMIT 1
-		) AND NOT EXISTS (SELECT 1 FROM apps WHERE id=?) AND EXISTS (
+			SELECT id FROM apps WHERE group_id=? AND url=? ORDER BY created_at, rowid LIMIT 1
+		) AND name=? AND description=? AND icon_path IS NULL AND icon_source IS NULL
+		AND NOT EXISTS (SELECT 1 FROM apps WHERE id=?) AND EXISTS (
 			SELECT 1 FROM kv WHERE key='seed.system_widgets.v1' AND value='1'
-		)`, systemID, a.Name, a.URL, DefaultWidgetDescriptions[a.URL], a.ID)
+		)`, systemID, a.URL, a.Name, DefaultWidgetDescriptions[a.URL], a.ID)
 		if err != nil {
 			return err
 		}

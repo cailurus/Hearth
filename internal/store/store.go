@@ -259,7 +259,8 @@ func ensureSystemGroup(tx *sql.Tx) error {
 		AND description='{"city":"Shanghai, Shanghai, China"}' AND icon_path IS NULL
 		AND EXISTS (SELECT 1 FROM kv WHERE key='seed.system_widgets.v1' AND value='1')
 		AND EXISTS (SELECT 1 FROM apps AS sibling WHERE sibling.group_id=apps.group_id
-			AND sibling.url IN ('widget:metrics','widget:timezones') AND sibling.created_at=apps.created_at)`,
+			AND sibling.url IN ('widget:metrics','widget:timezones')
+			AND sibling.created_at BETWEEN apps.created_at AND apps.created_at+1)`,
 		DefaultWidgetDescriptions["widget:weather"])
 	return err
 }

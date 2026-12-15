@@ -90,6 +90,41 @@ func TestImportValidationAndLargeRoundTrip(t *testing.T) {
 	}
 }
 
+func TestMergeKeepsAdditionalCardsAndExplicitCity(t *testing.T) {
+	src, dst := newWeatherHandlerServer(t), newWeatherHandlerServer(t)
+	for _, s := range []*Server{src, dst} {
+		if err := s.ensureDefaultSystemTools(); err != nil {
+			t.Fatal(err)
+		}
+		gid := snapshot(t, s).Groups[0].ID
+		desc := store.DefaultWidgetDescriptions["widget:metrics"]
+		if _, err := s.store.CreateApp(&gid, "System Status", &desc, "widget:metrics", nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	backup := snapshot(t, src)
+	manual := `{"city":"Shanghai, Shanghai, China","followDefault":false}`
+	for i, app := range backup.Apps {
+		if app.URL == "widget:weather" {
+			backup.Apps[i].Description = &manual
+		}
+	}
+	for range 2 {
+		counts, err := dst.store.Restore(backup, false, false)
+		if err != nil || counts.Apps != 5 {
+			t.Fatalf("lost an additional card: %+v %v", counts, err)
+		}
+		if err := dst.store.Migrate(); err != nil {
+			t.Fatal(err)
+		}
+		for _, app := range snapshot(t, dst).Apps {
+			if app.URL == "widget:weather" && (app.Description == nil || *app.Description != manual) {
+				t.Fatal("overrode a manual city")
+			}
+		}
+	}
+}
+
 func TestAtomicDashboardWrites(t *testing.T) {
 	for _, event := range []string{"DELETE ON apps", "DELETE ON groups", "INSERT ON kv WHEN NEW.key='settings.language'", "INSERT ON notes"} {
 		t.Run(event, func(t *testing.T) {

@@ -74,11 +74,11 @@ func probe(ctx context.Context, client *http.Client, method, url string) (int, i
 var statusClient = &http.Client{
 	Timeout: 5 * time.Second,
 	Transport: &http.Transport{
-		MaxIdleConns: 32,
+		MaxIdleConns:        32,
 		MaxIdleConnsPerHost: 2,
-		MaxConnsPerHost: 10,
-		IdleConnTimeout: 30 * time.Second,
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // health check only, not fetching sensitive data
+		MaxConnsPerHost:     10,
+		IdleConnTimeout:     30 * time.Second,
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // health check only, not fetching sensitive data
 	},
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 3 {

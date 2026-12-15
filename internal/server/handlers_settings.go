@@ -68,11 +68,11 @@ type GreetingSettings struct {
 }
 
 type TimeSettings struct {
-	Enabled     bool   `json:"enabled"`
-	Timezone    string `json:"timezone"`
-	ShowSeconds bool   `json:"showSeconds"`
-	ShowSolarTerm *bool `json:"showSolarTerm,omitempty"`
-	Mode        string `json:"mode"` // digital|clock
+	Enabled       bool   `json:"enabled"`
+	Timezone      string `json:"timezone"`
+	ShowSeconds   bool   `json:"showSeconds"`
+	ShowSolarTerm *bool  `json:"showSolarTerm,omitempty"`
+	Mode          string `json:"mode"` // digital|clock
 }
 
 func normalizeIanaTimezone(tz string) string {
@@ -190,10 +190,13 @@ func (s *Server) saveSettings(req Settings) error {
 		return err
 	}
 	values := map[string]string{
-		kvSiteTitle: req.SiteTitle, kvLanguage: req.Language,
-		kvBackgroundProvider: req.Background.Provider, kvBackgroundInterval: req.Background.Interval,
+		kvSiteTitle:               req.SiteTitle,
+		kvLanguage:                req.Language,
+		kvBackgroundProvider:      req.Background.Provider,
+		kvBackgroundInterval:      req.Background.Interval,
 		kvBackgroundUnsplashQuery: req.Background.UnsplashQuery,
-		kvTimezones: string(zones), kvTitleSortOrder: strconv.Itoa(req.TitleSortOrder),
+		kvTimezones:               string(zones),
+		kvTitleSortOrder:          strconv.Itoa(req.TitleSortOrder),
 	}
 	if req.Background.Blur != nil {
 		values[kvBackgroundBlur] = strconv.Itoa(*req.Background.Blur)

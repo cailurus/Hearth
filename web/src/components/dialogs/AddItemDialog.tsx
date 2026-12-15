@@ -159,7 +159,9 @@ export function AddItemDialog({
             setLoading(true)
             try {
                 const widgetName = WIDGET_LABEL_KEYS[kind] ? t(WIDGET_LABEL_KEYS[kind] as never) : kind
-                const config = kind === 'weather' && weather.city.trim() ? { ...weather, city: weather.city.trim() } : DEFAULT_WIDGET_CONFIG[kind]
+                const config = kind === 'weather' && weather.city.trim()
+                    ? { ...weather, city: weather.city.trim(), followDefault: false }
+                    : DEFAULT_WIDGET_CONFIG[kind]
                 await onSubmit({
                     groupId,
                     name: String(widgetName),
