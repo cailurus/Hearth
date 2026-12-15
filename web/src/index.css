@@ -2,6 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+  .dashboard-panel {
+    /* Soften wallpaper highlights behind small text while keeping its hue. */
+    @apply bg-black/30 backdrop-blur-md backdrop-brightness-[.8] backdrop-contrast-[.6] backdrop-saturate-150;
+  }
+
+  .dashboard-secondary {
+    @apply text-white/90;
+  }
+
+  .dashboard-heading {
+    @apply text-sm font-medium text-white;
+  }
+}
+
 html,
 body,
 #root {
@@ -42,6 +57,7 @@ html {
    bleed straight through and text would lose contrast. We bump the panel
    opacity to ~0.85 in that fallback path. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .dashboard-panel,
   .backdrop-blur-sm,
   .backdrop-blur,
   .backdrop-blur-md,
@@ -50,6 +66,15 @@ html {
   .backdrop-blur-2xl,
   .backdrop-blur-3xl {
     background-color: rgba(0, 0, 0, 0.85) !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .dashboard-panel,
+  .dashboard-panel:hover {
+    background-color: #171b21;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

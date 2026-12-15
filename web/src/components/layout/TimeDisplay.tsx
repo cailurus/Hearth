@@ -84,24 +84,24 @@ export function TimeDisplay({ now, timezone, showSeconds, mode, lang = 'zh', sho
                     ) : null}
                     <circle cx="12" cy="12" r="1" fill="currentColor" />
                 </svg>
-                <div className="text-base font-medium tabular-nums">
+                <div className="text-sm tabular-nums">
                     <span className="inline-block w-[10ch]">{dateStr}</span>
                     <span className={`ml-1.5 inline-block ${showSeconds ? 'w-[8ch]' : 'w-[5ch]'}`}>
                         {formatTime(now, safeTz, showSeconds)}
                     </span>
                 </div>
-                {extraInfo && <span className="hidden text-sm font-normal text-white/60 sm:inline">{extraInfo}</span>}
+                {extraInfo && <span className="hidden text-xs text-white/80 sm:inline">{extraInfo}</span>}
             </div>
         )
     }
 
     return (
-        <div className="rounded-full bg-white/5 px-3 py-1.5 text-base font-medium text-white/85 shadow-sm shadow-black/20 tabular-nums">
+        <div className="rounded-full bg-white/5 px-3 py-1.5 text-sm text-white/90 shadow-sm shadow-black/20 tabular-nums">
             <span className="inline-block w-[10ch]">{dateStr}</span>
             <span className={`ml-1.5 inline-block ${showSeconds ? 'w-[8ch]' : 'w-[5ch]'}`}>
                 {formatTime(now, safeTz, showSeconds)}
             </span>
-            {extraInfo && <span className="ml-2 hidden text-sm font-normal text-white/60 sm:inline">{extraInfo}</span>}
+            {extraInfo && <span className="ml-2 hidden text-xs text-white/80 sm:inline">{extraInfo}</span>}
         </div>
     )
 }

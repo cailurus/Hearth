@@ -89,12 +89,12 @@ export function BookmarkGroup({
                             if (e.key === 'Enter') commitRename()
                             if (e.key === 'Escape') setRenaming(false)
                         }}
-                        className="rounded bg-white/10 px-2 py-0.5 text-base font-semibold text-white/80 outline-none focus:ring-1 focus:ring-white/30"
+                        className="rounded bg-white/10 px-2 py-0.5 dashboard-heading outline-none focus:ring-1 focus:ring-white/30"
                         autoFocus
                     />
                 ) : (
                     <h2
-                        className={`text-base font-semibold text-white/80 ${isAdmin ? 'cursor-pointer hover:text-white/90' : ''}`}
+                        className={`dashboard-heading ${isAdmin ? 'cursor-pointer hover:underline' : ''}`}
                         onDoubleClick={startRename}
                     >
                         {name}
@@ -127,7 +127,7 @@ export function BookmarkGroup({
             </div>
 
             {items.length === 0 ? (
-                <div className="rounded-2xl border border-white/10 bg-black/40 p-3 text-sm text-white/60">{t('widgets:noItems')}</div>
+                <div className="dashboard-panel rounded-2xl p-3 text-sm dashboard-secondary">{t('widgets:noItems')}</div>
             ) : (
                 <div className="flex flex-wrap gap-2">
                     {items.map((a) => {
@@ -202,7 +202,7 @@ export function BookmarkGroup({
                                     target="_blank"
                                     rel="noreferrer"
                                     draggable={false}
-                                    className={`flex items-center gap-2 rounded-full bg-black/30 backdrop-blur-md px-3 py-1.5 text-sm text-white/90 transition-all hover:bg-black/35 hover:shadow-md hover:shadow-black/10 ${
+                                    className={`dashboard-panel flex items-center gap-2 rounded-full px-3 py-1.5 text-sm text-white/90 transition-all hover:bg-black/35 hover:shadow-md hover:shadow-black/10 ${
                                         isDropTarget ? 'ring-2 ring-white/30 scale-[1.03]' : ''
                                     }`}
                                 >

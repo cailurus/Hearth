@@ -173,6 +173,17 @@ async function exerciseDashboard() {
     window.dispatchEvent(new Event('online'))
     await wait(() => text('First note'), 'Admin did not reload notes')
     const card = kind => find(`[data-widget="${kind}"]`)
+    const appName = [...document.querySelectorAll('main a div')].find(el => el.textContent === 'Test link')
+    const appTitle = getComputedStyle(appName)
+    const appPanel = getComputedStyle(appName.closest('a'))
+    for (const widget of document.querySelectorAll('.widget-card')) {
+        const title = getComputedStyle(widget.querySelector('.widget-title'))
+        const panel = getComputedStyle(widget)
+        check(title.fontSize === appTitle.fontSize && title.fontWeight === appTitle.fontWeight,
+            `${widget.dataset.widget} title differs from app link typography`)
+        check(panel.backgroundColor === appPanel.backgroundColor && panel.borderRadius === appPanel.borderRadius,
+            `${widget.dataset.widget} panel differs from app links`)
+    }
     const gap = parseFloat(getComputedStyle(find('.widget-grid')).columnGap)
     const square = card('notes').getBoundingClientRect()
     const wide = card('timezones').getBoundingClientRect()

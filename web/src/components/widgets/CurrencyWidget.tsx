@@ -29,7 +29,7 @@ function CurrencyRow({ pair, from, to, loading, error }: { pair?: CurrencyPair; 
         : '—'
     const pct = hasData && typeof pair.change === 'number' && Number.isFinite(pair.change) ? pair.change : null
     const pctLabel = pct == null ? '—' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`
-    const pctColor = pct == null ? 'text-white/75' : pct >= 0 ? 'text-green-200' : 'text-red-200'
+    const pctColor = pct == null ? 'dashboard-secondary' : pct >= 0 ? 'text-green-200' : 'text-red-200'
     const arrow = pct == null ? '' : pct >= 0 ? '▲' : '▼'
     const series = hasData && Array.isArray(pair.series)
         ? pair.series.filter((n) => Number.isFinite(n))
@@ -42,15 +42,15 @@ function CurrencyRow({ pair, from, to, loading, error }: { pair?: CurrencyPair; 
             {/* Pair label */}
             <div className="currency-label min-w-0">
                 <div className="flex items-center gap-0.5 font-medium text-white/90">
-                    {fromFlag && <span>{fromFlag}</span>}
+                    {fromFlag && <span className="currency-flag">{fromFlag}</span>}
                     <span>{from}</span>
                     <span className="text-white/30">/</span>
-                    {toFlag && <span>{toFlag}</span>}
+                    {toFlag && <span className="currency-flag">{toFlag}</span>}
                     <span>{to}</span>
                     {arrow ? <span className={`ml-0.5 text-[11px] ${pctColor}`}>{arrow}</span> : null}
                 </div>
                 {pair?.date ? (
-                    <div className="truncate text-[11px] text-white/75" title={t('referenceDate', { date: pair.date })}>
+                    <div className="truncate text-[11px] dashboard-secondary" title={t('referenceDate', { date: pair.date })}>
                         {t('referenceDate', { date: pair.date })}
                     </div>
                 ) : null}
@@ -68,7 +68,7 @@ function CurrencyRow({ pair, from, to, loading, error }: { pair?: CurrencyPair; 
 
             {/* Rate and change */}
             <div className="currency-value shrink-0 text-right">
-                <div className={`truncate tabular-nums ${hasData ? 'text-white/90' : 'text-white/50'}`} title={pair?.error}>
+                <div className="truncate tabular-nums text-white/90" title={pair?.error}>
                     {hasData ? rate : t(pending ? 'loading' : 'unavailable')}
                 </div>
                 <div className={`tabular-nums text-[11px] ${pctColor}`}>{pctLabel}</div>
@@ -96,7 +96,7 @@ export function CurrencyWidget({ data, error, pairs }: CurrencyWidgetProps) {
 
     if (error && !data && !configuredPairs.length) {
         return (
-            <div className="flex h-full items-center justify-center text-xs text-white/40">
+            <div className="flex h-full items-center justify-center text-xs dashboard-secondary">
                 {t('unavailable')}
             </div>
         )
@@ -107,7 +107,7 @@ export function CurrencyWidget({ data, error, pairs }: CurrencyWidgetProps) {
 
     if (displayPairs.length === 0) {
         return (
-            <div className="flex h-full items-center justify-center text-xs text-white/40">—</div>
+            <div className="flex h-full items-center justify-center text-xs dashboard-secondary">—</div>
         )
     }
 

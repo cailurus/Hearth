@@ -29,7 +29,7 @@ export function Greeting({ now, username, lang, quote, quoteError, quoteRefreshi
 
     return (
         <div className="mt-2">
-            <p className="text-lg text-white/70 font-light">{display}</p>
+            <p className="text-base text-white/85 font-light">{display}</p>
             {quote?.text ? (
                 <p className="mt-1.5 mx-auto max-w-4xl text-sm text-white/40 font-light italic leading-relaxed line-clamp-2">
                     &ldquo;{quote.text}&rdquo;{quote.author ? <> &mdash; {quote.author}</> : null}

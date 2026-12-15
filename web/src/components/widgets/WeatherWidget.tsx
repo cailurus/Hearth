@@ -23,7 +23,7 @@ export function WeatherWidget({ data, error, cityName }: WeatherWidgetProps) {
 
     if (!data) {
         const msg = String(error || '').trim()
-        if (msg) return <div className="flex h-full items-center justify-center text-xs text-white/60">{t('unavailable')}</div>
+        if (msg) return <div className="flex h-full items-center justify-center text-xs dashboard-secondary">{t('unavailable')}</div>
 
         // Show city name placeholder while loading
         if (cityName) {
@@ -34,7 +34,7 @@ export function WeatherWidget({ data, error, cityName }: WeatherWidgetProps) {
                             <div className="h-11 w-11 rounded-full bg-white/5 animate-pulse" />
                         </div>
                         <div className="col-span-4 min-w-0 flex flex-col justify-center">
-                            <div className="truncate text-sm font-semibold text-white">{cityShort(cityName)}</div>
+                            <div className="truncate text-sm font-medium text-white">{cityShort(cityName)}</div>
                             <div className="mt-1 h-5 w-24 rounded bg-white/5 animate-pulse" />
                         </div>
                     </div>
@@ -64,7 +64,7 @@ export function WeatherWidget({ data, error, cityName }: WeatherWidgetProps) {
             <div className="current-weather">
                 <div className="weather-place truncate font-medium">{city || t('configuredLocation')}</div>
                 <div className="weather-temperature">{data.temperatureC.toFixed(1)}°C</div>
-                <div className="weather-condition">{cond} <span className="text-white/75"><i className="wind-divider">· </i>{t('wind')} {data.windSpeedKph.toFixed(1)} km/h</span></div>
+                <div className="weather-condition">{cond} <span className="dashboard-secondary"><i className="wind-divider">· </i>{t('wind')} {data.windSpeedKph.toFixed(1)} km/h</span></div>
                 <WeatherGlyph code={data.weatherCode} windKph={data.windSpeedKph} size={52} />
             </div>
 
@@ -77,7 +77,7 @@ export function WeatherWidget({ data, error, cityName }: WeatherWidgetProps) {
                             <WeatherGlyph code={d.weatherCode ?? 0} windKph={0} size={32} />
                             <div className="forecast-temperatures">
                                 <span className="text-white/90">{Math.round(d.tempMaxC)}°</span>
-                                <span className="text-white/75"><span className="range-divider">/</span>{Math.round(d.tempMinC)}°</span>
+                                <span className="dashboard-secondary"><span className="range-divider">/</span>{Math.round(d.tempMinC)}°</span>
                             </div>
                         </div>
                     ))}

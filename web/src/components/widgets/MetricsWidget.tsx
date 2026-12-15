@@ -30,8 +30,8 @@ export function MetricsWidget({ data, error, netRate, config }: MetricsWidgetPro
                     <div key={row.key} className="metric-resource">
                         <div className="flex min-w-0 items-baseline justify-between gap-2">
                             <span>{row.label}</span>
-                            {available && <span className="metric-detail truncate text-white/75" title={row.detail}>{row.detail}</span>}
-                            <strong className="font-semibold">{available ? `${row.value.toFixed(row.key === 'cpu' ? 1 : 0)}%` : '—'}</strong>
+                            {available && <span className="metric-detail truncate dashboard-secondary" title={row.detail}>{row.detail}</span>}
+                            <strong className="font-medium">{available ? `${row.value.toFixed(row.key === 'cpu' ? 1 : 0)}%` : '—'}</strong>
                         </div>
                         {available && <meter aria-label={row.label} min="0" max="100" value={row.value} />}
                     </div>
