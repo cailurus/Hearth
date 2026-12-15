@@ -10,6 +10,8 @@
     "refreshSec5": "5 秒",
     "refreshSec10": "10 秒",
     "cpu": "CPU",
+    "cpuCores_one": "{{count}} 核",
+    "cpuCores_other": "{{count}} 核",
     "memory": "内存",
     "disk": "磁盘",
     "network": "网络",

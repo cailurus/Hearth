@@ -10,6 +10,8 @@
     "refreshSec5": "5s",
     "refreshSec10": "10s",
     "cpu": "CPU",
+    "cpuCores_one": "{{count}} core",
+    "cpuCores_other": "{{count}} cores",
     "memory": "Memory",
     "disk": "Disk",
     "network": "Network",

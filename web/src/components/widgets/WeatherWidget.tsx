@@ -14,9 +14,6 @@ interface WeatherWidgetProps {
     cityName?: string // configured city — shown immediately before data loads
 }
 
-/**
- * 天气组件 - 显示当前天气和5日预报
- */
 export function WeatherWidget({ data, error, cityName }: WeatherWidgetProps) {
     const { t, i18n } = useTranslation('widgets')
     const lang = i18n.language === 'en' ? 'en' : 'zh'
@@ -25,62 +22,55 @@ export function WeatherWidget({ data, error, cityName }: WeatherWidgetProps) {
         const msg = String(error || '').trim()
         if (msg) return <div className="flex h-full items-center justify-center text-xs dashboard-secondary">{t('unavailable')}</div>
 
-        // Show city name placeholder while loading
-        if (cityName) {
-            return (
-                <div className="flex flex-col gap-2">
-                    <div className="grid grid-cols-5 gap-1.5 items-center">
-                        <div className="flex items-center justify-center">
-                            <div className="h-11 w-11 rounded-full bg-white/5 animate-pulse" />
-                        </div>
-                        <div className="col-span-4 min-w-0 flex flex-col justify-center">
-                            <div className="truncate text-sm font-medium text-white">{cityShort(cityName)}</div>
-                            <div className="mt-1 h-5 w-24 rounded bg-white/5 animate-pulse" />
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-5 gap-1">
-                        {Array.from({ length: 5 }).map((_, i) => (
-                            <div key={i} className="flex flex-col items-center gap-0.5">
-                                <div className="h-3 w-6 rounded bg-white/5 animate-pulse" />
-                                <div className="h-8 w-8 rounded bg-white/5 animate-pulse" />
-                                <div className="h-3 w-8 rounded bg-white/5 animate-pulse" />
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )
-        }
-
-        return <div className="flex h-full items-center justify-center"><Spinner size="sm" className="border-white/40" /></div>
+        return (
+            <div className="flex h-full flex-col items-center justify-center gap-2" aria-busy="true">
+                {cityName && <span className="max-w-full truncate">{cityShort(cityName)}</span>}
+                <Spinner size="sm" className="border-white/40" />
+            </div>
+        )
     }
     const defaultShanghai = ['Shanghai, Shanghai Municipality, China', 'Shanghai, Shanghai, China'].includes(data.city)
     const city = lang === 'zh' && defaultShanghai ? '上海' : cityShort(data.city)
     const cond = weatherCodeLabel(data.weatherCode, lang)
 
-    const daily = (Array.isArray(data.daily) ? data.daily : []).slice(0, 5)
+    const daily = (Array.isArray(data.daily) ? data.daily : []).slice(0, 7)
+    const low = Math.min(...daily.map(day => day.tempMinC))
+    const high = Math.max(...daily.map(day => day.tempMaxC))
+    const position = (temp: number) => high === low ? 50 : 100 * (temp - low) / (high - low)
 
     return (
         <div className="weather-content tabular-nums">
             <div className="current-weather">
-                <div className="weather-place truncate font-medium">{city || t('configuredLocation')}</div>
-                <div className="weather-temperature">{data.temperatureC.toFixed(1)}°C</div>
-                <div className="weather-condition">{cond} <span className="dashboard-secondary"><i className="wind-divider">· </i>{t('wind')} {data.windSpeedKph.toFixed(1)} km/h</span></div>
-                <WeatherGlyph code={data.weatherCode} windKph={data.windSpeedKph} size={52} />
+                <div className="min-w-0">
+                    <div className="truncate font-medium" title={data.city}>{city || t('configuredLocation')}</div>
+                    <div className="weather-temperature">{data.temperatureC.toFixed(1)}°C</div>
+                </div>
+                <div className="weather-condition">
+                    <WeatherGlyph code={data.weatherCode} windKph={data.windSpeedKph} size={32} />
+                    <div>
+                        <div>{cond}</div>
+                        <div className="dashboard-secondary text-xs">{t('wind')} {data.windSpeedKph.toFixed(1)} km/h</div>
+                    </div>
+                </div>
             </div>
 
-            {/* 5-day forecast - responsive */}
             {daily.length ? (
-                <div className="weather-forecast">
-                    {daily.map((d) => (
-                        <div key={d.date} className="forecast-day">
-                            <div className="text-white/80">{weekdayLabel(d.date, lang)}</div>
-                            <WeatherGlyph code={d.weatherCode ?? 0} windKph={0} size={32} />
-                            <div className="forecast-temperatures">
-                                <span className="text-white/90">{Math.round(d.tempMaxC)}°</span>
-                                <span className="dashboard-secondary"><span className="range-divider">/</span>{Math.round(d.tempMinC)}°</span>
+                <div className="weather-forecast" role="list">
+                    {daily.map(day => {
+                        const condition = weatherCodeLabel(day.weatherCode, lang)
+                        return <div key={day.date} className="forecast-day" role="listitem">
+                            <time dateTime={day.date} title={day.date}>{weekdayLabel(day.date, lang)}</time>
+                            <div className="forecast-condition" title={condition}>
+                                <WeatherGlyph code={day.weatherCode} windKph={0} size={20} />
+                                <span>{condition}</span>
                             </div>
+                            <span className="dashboard-secondary text-right">{Math.round(day.tempMinC)}°</span>
+                            <div className="forecast-track" aria-hidden="true">
+                                <span style={{ left: `${position(day.tempMinC)}%`, right: `${100 - position(day.tempMaxC)}%` }} />
+                            </div>
+                            <span className="text-right">{Math.round(day.tempMaxC)}°</span>
                         </div>
-                    ))}
+                    })}
                 </div>
             ) : null}
         </div>

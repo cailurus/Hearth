@@ -34,11 +34,11 @@ async function exerciseDashboard() {
     const apps = [
         { id: 'metrics', groupId: 'sys', name: 'Metrics', url: 'widget:metrics' },
         { id: 'notes', groupId: 'sys', name: 'Notes', url: 'widget:notes' },
-        { id: 'legacy', groupId: 'sys', name: 'Weather', url: 'widget:weather?city=Paris#forecast' },
+        { id: 'legacy', groupId: 'sys', name: 'Weather', url: 'widget:weather?city=Paris#forecast', description: '{"size":"small"}' },
         { id: 'app', groupId: 'links', name: 'Test link', url: location.origin, iconPath: 'lucide:Server' },
         { id: 'follow', groupId: 'sys', name: 'Default city', url: 'widget:weather', description: '{"followDefault":true}' },
         { id: 'calendar', groupId: 'sys', name: 'Holidays', url: 'widget:holidays?c=CN#today' },
-        { id: 'clocks', groupId: 'sys', name: 'World clock', url: 'widget:timezones', description: '{"clocks":[]}' },
+        { id: 'clocks', groupId: 'sys', name: 'World clock', url: 'widget:timezones', description: '{"clocks":[],"size":"wide"}' },
         { id: 'rss', groupId: 'sys', name: 'RSS', url: 'widget:rss', description: '{"size":"tall","feeds":["https://example.org/feed"]}' },
     ].map((app, sortOrder) => ({ ...app, sortOrder }))
     let settings = {
@@ -88,6 +88,11 @@ async function exerciseDashboard() {
             case '/api/background': return ++backgroundCalls === 1 ? json({}, 503) : json({ imageUrl: '/api/background/image' })
             case '/api/groups': return json(groups)
             case '/api/apps':
+                if (options.method === 'POST') {
+                    const added = { ...JSON.parse(options.body), id: 'new-notes', sortOrder: apps.length }
+                    apps.push(added)
+                    return json(added, 201)
+                }
                 if (flakyApps) {
                     flakyApps = false
                     return json({ error: 'temporary failure' }, 503)
@@ -113,7 +118,10 @@ async function exerciseDashboard() {
             case '/api/widgets/weather': {
                 const city = url.searchParams.get('city')
                 cities.add(city)
-                return json({ city, temperatureC: 20, windSpeedKph: 5, weatherCode: 0, daily: [], fetchedAt: Math.floor(Date.now() / 1000) })
+                const daily = Array.from({ length: 7 }, (_, i) => ({
+                    date: `2027-02-0${i + 1}`, weatherCode: 2, tempMinC: -3 + i, tempMaxC: 8 + i,
+                }))
+                return json({ city, temperatureC: 5, windSpeedKph: 5, weatherCode: 0, daily, fetchedAt: Math.floor(Date.now() / 1000) })
             }
             case '/api/widgets/holidays':
                 calendarQuery = url.searchParams
@@ -186,19 +194,39 @@ async function exerciseDashboard() {
     }
     const gap = parseFloat(getComputedStyle(find('.widget-grid')).columnGap)
     const square = card('notes').getBoundingClientRect()
-    const wide = card('timezones').getBoundingClientRect()
-    const large = card('holidays').getBoundingClientRect()
+    const large = card('timezones').getBoundingClientRect()
     const near = (a, b) => Math.abs(a - b) < 1
     check(square.width > 0 && near(square.width, square.height), 'Small card must be square')
-    check(near(wide.width, 2 * square.width + gap) && near(wide.height, square.height), 'World clock lost its 1×2 footprint')
-    check(near(large.width, wide.width) && near(large.height, large.width), 'Holiday card must cover 2×2 cells')
+    check(near(large.width, 2 * square.width + gap) && near(large.height, large.width), 'World clock must cover 2×2 cells')
+    check(card('weather').querySelectorAll('.forecast-day').length === 7, 'Missing days in the weekly forecast')
+    const bars = card('weather').querySelectorAll('.forecast-track span')
+    check(bars[0].style.left === '0%' && bars[6].style.right === '0%' && parseFloat(bars[1].style.left) > 0,
+        'Forecast temperatures must use a shared scale')
     const clockBody = card('timezones').querySelector('.widget-body')
     check(clockBody.querySelectorAll('.clock-time').length === 4, 'Expected four digital times')
     const lastClock = clockBody.querySelector('.city-clock:last-child .clock-details').getBoundingClientRect()
-    check(wide.bottom - lastClock.bottom < wide.height * 0.2, 'World clock left excessive blank space below the cities')
+    check(large.bottom - lastClock.bottom < large.height * 0.2, 'World clock left excessive blank space below the cities')
+    const faces = [...clockBody.querySelectorAll('.clock-face')].map(el => el.getBoundingClientRect())
+    check(faces.length === 4 && near(faces[0].top, faces[1].top) && near(faces[0].left, faces[2].left)
+        && faces[0].bottom < faces[2].top && faces[0].right < faces[1].left, 'Wrong four-city grid')
     check(clockBody.scrollHeight <= clockBody.clientHeight + 1 && clockBody.scrollWidth <= clockBody.clientWidth + 1,
         'World clock should fit without scrolling')
 
+    for (const kind of ['weather', 'timezones']) {
+        check(card(kind).dataset.size === 'large', `Legacy ${kind} did not switch to 2×2`)
+        card(kind).querySelector('[aria-label=edit]').click()
+        await wait(() => find('[role=dialog]'), `Could not edit ${kind}`)
+        check(!find('[name=widget-size]'), `Fixed ${kind} exposed a size picker`)
+        find('[aria-label=close]').click()
+        await wait(() => !find('[role=dialog]'), `Could not close ${kind}`)
+    }
+    find('.widget-region [aria-label=add]').click()
+    await wait(() => find('[aria-label="World Clock 2×2"]'), 'Add widget dialog did not show clock size')
+    check(find('[aria-label="Weather 2×2"]') && document.querySelectorAll('[role=dialog] .widget-size-preview').length === 14,
+        'Add widget dialog offered the wrong size families')
+    find('[aria-label="Notes 1×2"]').click()
+    await wait(() => !find('[role=dialog]') && find('[data-widget=notes][data-size=wide]'), 'Adding wide notes failed')
+    check(JSON.parse(apps.at(-1).description).size === 'wide', 'New widget size was not persisted')
     const editFeed = async size => {
         card('rss').querySelector('[aria-label=edit]').click()
         await wait(() => find('[name=widget-size]:checked')?.value === size, 'RSS size missing on open')
@@ -207,7 +235,8 @@ async function exerciseDashboard() {
     const callsBeforeResize = rssCalls
     check(card('rss').dataset.size === 'large', 'Legacy tall RSS card lost its height')
     await editFeed('large')
-    find('[name=widget-size][value=small]').click()
+    check(!find('[name=widget-size][value=small]'), 'RSS offered an unsupported layout')
+    find('[name=widget-size][value=wide]').click()
     find('[aria-label=close]').click()
     await wait(() => !find('[role=dialog]'), 'Cancelled feed editor remained open')
     check(rssWrites === 0 && card('rss').dataset.size === 'large', 'Closing saved unconfirmed RSS changes')
@@ -215,6 +244,8 @@ async function exerciseDashboard() {
     find('[name=widget-size][value=wide]').click()
     button('Save').click()
     await wait(() => !find('[role=dialog]') && card('rss').dataset.size === 'wide', 'RSS resize failed')
+    const wide = card('rss').getBoundingClientRect()
+    check(near(wide.width, large.width) && near(wide.height, square.height), 'RSS lost its 1×2 footprint')
     const savedFeed = JSON.parse(apps.find(app => app.id === 'rss').description)
     check(savedFeed.feeds[0] === 'https://example.org/feed' && rssWrites === 1 && rssCalls === callsBeforeResize,
         'Resizing replaced the feed or reloaded its data')
@@ -229,13 +260,13 @@ async function exerciseDashboard() {
     check(rejectFirstEdit, 'Opening the editor wrote unnecessary defaults')
     find('[aria-label=edit]').click()
     await wait(() => find('[role=dialog] select'), 'Metrics editor did not reopen')
-    find('[name=widget-size][value=small]').click()
+    find('[name=widget-size][value=wide]').click()
     change(find('[role=dialog] select'), '10')
     await sleep(50)
     find('[aria-label=close]').click()
     await wait(() => text('Test write failure') && find('[role=dialog]'), 'Failed save closed the editor')
     find('[aria-label=close]').click()
-    await wait(() => savedMetrics?.refreshSec === 10 && savedMetrics.size === 'small' && !find('[role=dialog]'),
+    await wait(() => savedMetrics?.refreshSec === 10 && savedMetrics.size === 'wide' && !find('[role=dialog]'),
         'Fast close or retry lost the metrics interval or size')
     find('[aria-label=settings]').click()
     await wait(() => button('Background'), 'Settings did not open')

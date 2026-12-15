@@ -4,19 +4,20 @@ import type { WidgetKind } from '../types'
 export const widgetSizes = { small: '1×1', wide: '1×2', large: '2×2' } as const
 export type WidgetSize = keyof typeof widgetSizes
 
-export const defaultWidgetSizes: Record<WidgetKind, WidgetSize> = {
-    weather: 'large',
-    timezones: 'wide',
-    metrics: 'wide',
-    holidays: 'large',
-    docker: 'small',
-    notes: 'small',
-    rss: 'wide',
-    currency: 'large',
+// The first layout is the default for new cards and unsupported saved sizes.
+export const layouts: Record<WidgetKind, readonly [WidgetSize, ...WidgetSize[]]> = {
+    weather: ['large'],
+    timezones: ['large'],
+    metrics: ['large', 'wide'],
+    holidays: ['large', 'wide'],
+    docker: ['small', 'wide'],
+    notes: ['small', 'wide'],
+    rss: ['wide', 'large'],
+    currency: ['large', 'wide'],
 }
 
-export function widgetSizeFor(kind: WidgetKind, saved: unknown): WidgetSize {
-    if (saved === 'small' || saved === 'wide' || saved === 'large') return saved
-    if (kind === 'rss' && saved === 'tall') return 'large'
-    return defaultWidgetSizes[kind]
+export function widgetSizeFor(kind: WidgetKind, saved?: unknown): WidgetSize {
+    const sizes = layouts[kind]
+    const requested = kind === 'rss' && saved === 'tall' ? 'large' : saved
+    return sizes.find(size => size === requested) ?? sizes[0]
 }

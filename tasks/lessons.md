@@ -1,5 +1,8 @@
 # Lessons Learned
 
+## Widget sizes follow content
+- Offer a size only when it has a distinct layout. Compare mixed cards and the default set at each column breakpoint. Check how many complete items fit, including the final forecast day and the bottom pair of clocks.
+
 ## Dashboard typography and surfaces
 - Compare widgets with personal app links in the same viewport and on the same wallpaper. Use the link title as the type reference, share the panel treatment, and reserve larger type for primary readings. Check bright backgrounds and compact cards in both languages.
 

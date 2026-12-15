@@ -125,7 +125,7 @@ export function NotesWidget({ isAdmin }: NotesWidgetProps) {
                                 <div className="flex items-center gap-1.5 min-w-0">
                                     <span className="truncate">{note.title}</span>
                                 </div>
-                                <span className="shrink-0 text-[11px] dashboard-secondary">{timeAgo(note.updatedAt, lang)}</span>
+                                <span className="note-age shrink-0 text-xs dashboard-secondary">{timeAgo(note.updatedAt, lang)}</span>
                             </button>
                         ))
                     )}
