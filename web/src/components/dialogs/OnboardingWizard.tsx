@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Modal } from '../ui'
 import type { BackgroundProvider, Settings, WeatherSettings } from '../../types'
@@ -38,16 +38,15 @@ export function OnboardingWizard({
     const [stepIdx, setStepIdx] = useState(0)
     const step: Step = STEPS[stepIdx]
 
-    // Per-step draft state, hydrated from current settings.
-    const [language, setLanguage] = useState<'zh' | 'en'>(
-        settings?.language === 'en' ? 'en' : 'zh'
-    )
-    const [bgProvider, setBgProvider] = useState<BackgroundProvider>(
-        settings?.background?.provider || 'default'
-    )
+    // Use incoming settings until the user edits each field.
+    const [languageDraft, setLanguage] = useState<'zh' | 'en'>()
+    const language = languageDraft ?? (settings?.language === 'en' ? 'en' : 'zh')
+    const [backgroundDraft, setBgProvider] = useState<BackgroundProvider>()
+    const bgProvider = backgroundDraft ?? settings?.background?.provider ?? 'default'
     const [appName, setAppName] = useState('')
     const [appUrl, setAppUrl] = useState('')
-    const [weather, setWeather] = useState<WeatherSettings>(settings?.weather || { city: '' })
+    const [weatherDraft, setWeather] = useState<WeatherSettings>()
+    const weather = weatherDraft ?? settings?.weather ?? { city: '' }
     const citySearch = useCitySearch({
         enabled: open && step === 'weatherCity' && weather.lat == null,
         query: weather.city,
@@ -55,16 +54,6 @@ export function OnboardingWizard({
     })
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
-
-    // Settings may load asynchronously; keep drafts in sync until the user
-    // edits them. After the first save the user has explicit intent — don't
-    // clobber it from props.
-    useEffect(() => {
-        if (!settings) return
-        setLanguage((prev) => (prev === settings.language ? prev : settings.language === 'en' ? 'en' : 'zh'))
-        setBgProvider((prev) => (prev === settings.background?.provider ? prev : settings.background?.provider || 'default'))
-        setWeather((prev) => prev.city ? prev : settings.weather || { city: '' })
-    }, [settings])
 
     const isLast = stepIdx === STEPS.length - 1
 

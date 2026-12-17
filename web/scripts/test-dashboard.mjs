@@ -212,6 +212,23 @@ async function exerciseDashboard() {
     check(clockBody.scrollHeight <= clockBody.clientHeight + 1 && clockBody.scrollWidth <= clockBody.clientWidth + 1,
         'World clock should fit without scrolling')
 
+    // Reopen before Modal finishes its exit animation. Cancelled drafts must be discarded.
+    const checkReopen = async (trigger, selector, initial) => {
+        trigger.click()
+        await wait(() => find(selector)?.value === initial, `Missing initial value for ${selector}`)
+        change(find(selector), 'Discard this draft')
+        find('[role=dialog] [aria-label=close]').click()
+        await sleep(55)
+        trigger.click()
+        await wait(() => find(selector)?.value === initial && document.activeElement === find(selector),
+            `Reopening ${selector} retained a draft or lost focus`)
+        find('[role=dialog] [aria-label=close]').click()
+        await wait(() => !find('[role=dialog]'), `Could not close ${selector}`)
+    }
+    await checkReopen(find('.note-line'), '[role=dialog] input', 'First note')
+    const addLink = [...document.querySelectorAll('[aria-label=add]')].find(el => !el.closest('.widget-region'))
+    await checkReopen(addLink, '[role=dialog] form input', '')
+
     for (const kind of ['weather', 'timezones']) {
         check(card(kind).dataset.size === 'large', `Legacy ${kind} did not switch to 2×2`)
         card(kind).querySelector('[aria-label=edit]').click()

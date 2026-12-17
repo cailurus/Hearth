@@ -19,40 +19,39 @@ interface IconPickerProps {
     onSelect: (iconName: string) => void
 }
 
-export function IconPicker({ open, onClose, onSelect }: IconPickerProps) {
+export function IconPicker({ open, ...props }: IconPickerProps) {
+    return open ? <IconPickerPanel {...props} /> : null
+}
+
+function IconPickerPanel({ onClose, onSelect }: Omit<IconPickerProps, 'open'>) {
     const { t } = useTranslation('common')
 
     const [search, setSearch] = useState('')
     const [icons, setIcons] = useState<LucideIcon[]>([])
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
     const [hasSearched, setHasSearched] = useState(false)
     const inputRef = useRef<HTMLInputElement>(null)
     const containerRef = useRef<HTMLDivElement>(null)
 
-    // Load popular icons when opened
     useEffect(() => {
-        if (open) {
-            setSearch('')
-            setHasSearched(false)
-            loadPopularIcons()
-            setTimeout(() => inputRef.current?.focus(), 100)
-        }
-    }, [open])
-
-    const loadPopularIcons = async () => {
-        setLoading(true)
-        try {
-            const res = await fetch('/api/icons/lucide/search?limit=48')
-            if (res.ok) {
-                const data = await res.json()
-                setIcons(data || [])
+        const controller = new AbortController()
+        const loadPopularIcons = async () => {
+            try {
+                const res = await fetch('/api/icons/lucide/search?limit=48', { signal: controller.signal })
+                if (res.ok) setIcons(await res.json() || [])
+            } catch (e) {
+                if (!controller.signal.aborted) console.error('Failed to load icons:', e)
+            } finally {
+                if (!controller.signal.aborted) setLoading(false)
             }
-        } catch (e) {
-            console.error('Failed to load icons:', e)
-        } finally {
-            setLoading(false)
         }
-    }
+        void loadPopularIcons()
+        const timer = setTimeout(() => inputRef.current?.focus(), 100)
+        return () => {
+            clearTimeout(timer)
+            controller.abort()
+        }
+    }, [])
 
     const handleSearch = async () => {
         const query = search.trim()
@@ -91,17 +90,15 @@ export function IconPicker({ open, onClose, onSelect }: IconPickerProps) {
 
     // Close on escape
     useEffect(() => {
-        if (!open) return
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') onClose()
         }
         window.addEventListener('keydown', handleKeyDown)
         return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [open, onClose])
+    }, [onClose])
 
     // Close on click outside
     useEffect(() => {
-        if (!open) return
         const handleClick = (e: MouseEvent) => {
             if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
                 onClose()
@@ -114,9 +111,7 @@ export function IconPicker({ open, onClose, onSelect }: IconPickerProps) {
             clearTimeout(timer)
             window.removeEventListener('click', handleClick)
         }
-    }, [open, onClose])
-
-    if (!open) return null
+    }, [onClose])
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
