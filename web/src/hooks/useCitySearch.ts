@@ -2,7 +2,7 @@
  * useCitySearch - 城市搜索防抖
  */
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { apiGet } from '../api'
 import type { GeocodeResult, GeocodeResponse } from '../types'
 import { weatherCoordinates } from '../utils/weatherLocation'
@@ -26,32 +26,22 @@ export function useCitySearch({
     lang,
     debounceMs = 250,
 }: UseCitySearchOptions): UseCitySearchResult {
-    const [options, setOptions] = useState<GeocodeResult[]>([])
-    const [loading, setLoading] = useState(false)
+    const search = useMemo(() => {
+        const trimmed = (query || '').trim()
+        return enabled && trimmed.length >= 2 ? { query: trimmed, lang, debounceMs } : null
+    }, [enabled, query, lang, debounceMs])
+    const [result, setResult] = useState<{ search: typeof search; options: GeocodeResult[] } | null>(null)
     const seqRef = useRef(0)
 
     useEffect(() => {
+        if (!search) return
         const seq = ++seqRef.current
-        if (!enabled) {
-            setOptions([])
-            setLoading(false)
-            return
-        }
-
-        const trimmed = (query || '').trim()
-        if (trimmed.length < 2) {
-            setOptions([])
-            setLoading(false)
-            return
-        }
-
         const controller = new AbortController()
-        setLoading(true)
 
         const timer = window.setTimeout(async () => {
             try {
                 const res = await apiGet<GeocodeResponse>(
-                    `/api/widgets/geocode?${new URLSearchParams({ query: trimmed, lang }).toString()}`,
+                    `/api/widgets/geocode?${new URLSearchParams({ query: search.query, lang: search.lang })}`,
                     { signal: controller.signal },
                 )
 
@@ -63,28 +53,25 @@ export function useCitySearch({
                         unique.set(result.displayName, { displayName: result.displayName, timezone: result.timezone, ...weatherCoordinates(result) })
                     }
                 }
-                setOptions([...unique.values()].slice(0, 12))
+                setResult({ search, options: [...unique.values()].slice(0, 12) })
             } catch {
                 if (controller.signal.aborted || seq !== seqRef.current) return
-                setOptions([])
-            } finally {
-                if (!controller.signal.aborted && seq === seqRef.current) {
-                    setLoading(false)
-                }
+                setResult({ search, options: [] })
             }
-        }, debounceMs)
+        }, search.debounceMs)
 
         return () => {
             window.clearTimeout(timer)
             controller.abort()
         }
-    }, [enabled, query, lang, debounceMs])
+    }, [search])
 
     const clear = () => {
-        setOptions([])
-        setLoading(false)
+        setResult({ search, options: [] })
         seqRef.current++
     }
 
+    const options = result?.search === search ? result.options : []
+    const loading = !!search && result?.search !== search
     return { options, loading, clear }
 }

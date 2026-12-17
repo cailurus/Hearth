@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, type FormEvent } from 'react'
+import { useState, useCallback, useRef, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Modal } from '../ui'
 import { apiPost } from '../../api'
@@ -52,7 +52,16 @@ function isValidUrl(str: string): boolean {
 
 type IconMode = 'none' | 'url' | 'lucide'
 
-export function AddItemDialog({
+export function AddItemDialog(props: AddItemDialogProps) {
+    const { t } = useTranslation(['home', 'common'])
+    return (
+        <Modal open={props.open} title={t('home:addItem')} onClose={props.onClose} closeText={t('common:close')}>
+            <AddItemForm key={String(props.open)} {...props} />
+        </Modal>
+    )
+}
+
+function AddItemForm({
     open,
     onClose,
     groupId,
@@ -92,25 +101,6 @@ export function AddItemDialog({
 
     const userEditedNameRef = useRef(false)
     const fetchSeqRef = useRef(0)
-
-    // Reset state when dialog opens
-    useEffect(() => {
-        if (open) {
-            setName('')
-            setDesc('')
-            setUrl('')
-            setError(null)
-            setWeatherPicking(false)
-            setFetchingMeta(false)
-            setPreviewIcon(null)
-            setResolvedIcon({ iconPath: null, iconSource: null })
-            setSelectedLucideIcon(null)
-            setIconMode('none')
-            setIconUrl('')
-            userEditedNameRef.current = false
-            fetchSeqRef.current = 0
-        }
-    }, [open])
 
     // Manual icon fetch
     const handleFetchIcon = useCallback(async () => {
@@ -248,11 +238,6 @@ export function AddItemDialog({
         setResolvedIcon({ iconPath: null, iconSource: null })
     }, [])
 
-    const handleClose = useCallback(() => {
-        setError(null)
-        onClose()
-    }, [onClose])
-
     // Current preview icon based on state
     const currentPreview = (() => {
         if (iconMode === 'lucide' && selectedLucideIcon) {
@@ -270,7 +255,7 @@ export function AddItemDialog({
     const canFetch = !fetchingMeta && !!url.trim() && isValidUrl(url.trim())
 
     return (
-        <Modal open={open} title={t('home:addItem')} onClose={handleClose} closeText={t('common:close')}>
+        <>
             {error && (
                 <div className="mb-3 rounded-lg border border-white/10 bg-black/40 p-3 text-sm">
                     {error}
@@ -471,7 +456,7 @@ export function AddItemDialog({
                 onClose={() => setShowIconPicker(false)}
                 onSelect={handleSelectLucideIcon}
             />
-        </Modal>
+        </>
     )
 }
 

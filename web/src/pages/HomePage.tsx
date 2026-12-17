@@ -50,6 +50,7 @@ import { normalizeIanaTimeZone, displayGroupName, isSystemGroup } from '../utils
 export default function HomePage({ initialDialog }: { initialDialog?: 'login' } = {}) {
     const [dashboard, actions] = useDashboard()
     const { me, settings, bg, groups, apps, error } = dashboard
+    const { reload, deleteApp, deleteGroup: removeGroup, updateGroup } = actions
 
     const { dialogs, openDialog, closeDialog, closeAll, openContextMenu, contextMenuPos, openAddItem, addItemGroupId, addItemGroupKind } = useDialogState(initialDialog === 'login')
 
@@ -106,20 +107,16 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
     // immediately on first login if HEARTH_INITIAL_PASSWORD was provided).
     // 4 skippable steps: language → background → first app → weather city.
     // Closing or completing any step ends the wizard for good (localStorage).
-    const [onboardingOpen, setOnboardingOpen] = useState(false)
-    useEffect(() => {
-        if (!me) return
-        if (me.mustChangePassword) return
-        if (!me.admin) return
+    const [onboarded, setOnboarded] = useState(() => {
         try {
-            if (window.localStorage.getItem(ONBOARDED_KEY)) return
+            return !!window.localStorage.getItem(ONBOARDED_KEY)
         } catch {
-            return
+            return true
         }
-        setOnboardingOpen(true)
-    }, [me])
+    })
+    const onboardingOpen = isAdmin && !me?.mustChangePassword && !onboarded
     const dismissOnboarding = () => {
-        setOnboardingOpen(false)
+        setOnboarded(true)
         try { window.localStorage.setItem(ONBOARDED_KEY, '1') } catch { /* Storage may be disabled. */ }
     }
 
@@ -279,7 +276,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                 }
             }
             if (!cancelled && anyChanged) {
-                await actions.reload()
+                await reload()
             }
         }
 
@@ -292,17 +289,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
             cancelled = true
             window.clearTimeout(timer)
         }
-        // actions is recreated each render in useDashboard; we intentionally
-        // don't include it to avoid scheduling a new 1s timer on every paint.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [apps])
-
-    // useDashboard recreates its `actions` object every render. Bouncing
-    // through this ref lets the wrapped callbacks below stay referentially
-    // stable (they don't depend on `actions` directly), which in turn lets
-    // React.memo'd children skip re-renders driven by HomePage churn.
-    const actionsRef = useRef(actions)
-    actionsRef.current = actions
+    }, [apps, reload])
 
     const openAddForGroup = useCallback(
         (groupId: string | null) => {
@@ -318,36 +305,36 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
         async (id: string) => {
             if (!isAdmin) return
             try {
-                await actionsRef.current.deleteApp(id)
+                await deleteApp(id)
             } catch {
                 // ignore
             }
         },
-        [isAdmin]
+        [isAdmin, deleteApp]
     )
 
     const deleteGroup = useCallback(
         async (groupId: string) => {
             if (!isAdmin) return
             try {
-                await actionsRef.current.deleteGroup(groupId)
+                await removeGroup(groupId)
             } catch (err) {
                 window.alert(err instanceof Error ? err.message : i18n.t('widgets:requestFailed'))
             }
         },
-        [isAdmin]
+        [isAdmin, removeGroup]
     )
 
     const renameGroup = useCallback(
         async (groupId: string, newName: string) => {
             if (!isAdmin) return
             try {
-                await actionsRef.current.updateGroup(groupId, newName)
+                await updateGroup(groupId, newName)
             } catch {
                 // ignore
             }
         },
-        [isAdmin]
+        [isAdmin, updateGroup]
     )
 
     const title = settings?.siteTitle || 'Hearth'
