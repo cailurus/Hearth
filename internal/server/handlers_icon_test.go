@@ -11,6 +11,11 @@ import (
 )
 
 func TestResolveIconRefresh(t *testing.T) {
+	t.Run("direct", func(t *testing.T) { testResolveIconRefresh(t, "/deep/link?q=1#client-route") })
+	t.Run("landing page", func(t *testing.T) { testResolveIconRefresh(t, "/") })
+}
+
+func testResolveIconRefresh(t *testing.T, path string) {
 	s := newTestServer(t)
 	defer s.Close()
 	var requests atomic.Int32
@@ -23,6 +28,10 @@ func TestResolveIconRefresh(t *testing.T) {
 			t.Errorf("expected revalidation of %s", r.URL)
 		}
 		switch r.URL.RequestURI() {
+		case "/":
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<meta http-equiv="refresh" content="0; URL=deep/link?q=1#client-route">`)
+			return
 		case "/deep/link?q=1":
 			http.Redirect(w, r, "/portal/private/page", http.StatusFound)
 			return
@@ -56,7 +65,7 @@ func TestResolveIconRefresh(t *testing.T) {
 		http.NotFound(w, r)
 	}))
 	defer site.Close()
-	target := site.URL + "/deep/link?q=1#client-route"
+	target := site.URL + path
 	app, err := s.store.CreateApp(nil, "Fixture", nil, target, nil, nil)
 	if err != nil {
 		t.Fatal(err)
