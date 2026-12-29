@@ -17,7 +17,7 @@ interface GreetingProps extends DailyQuoteProps {
     lang: 'zh' | 'en'
 }
 
-const actionClass = 'inline-flex min-h-7 items-center justify-center rounded hover:text-white '
+const actionClass = 'inline-flex min-h-7 items-center justify-center rounded hover:text-white active:bg-white/15 '
     + 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-white '
     + '[@media(any-pointer:coarse)]:min-h-11 [@media(any-pointer:coarse)]:min-w-11'
 
@@ -47,9 +47,10 @@ function DailyQuote({ quote, quoteError, quoteRefreshing, refreshQuote }: DailyQ
     const statusLabel = detail ? `${status}: ${detail}` : undefined
 
     return (
-        <figure lang={i18n.language} className="dashboard-panel mx-auto mt-1.5 w-fit max-w-xl rounded-2xl px-4 pb-0.5 pt-1.5 [overflow-wrap:anywhere]">
-            {quote ? <blockquote className="text-balance text-base leading-6 text-white">{quote.text}</blockquote> : null}
-            <figcaption className="text-[13px] leading-5 text-white/90">
+        <figure lang={i18n.language}
+            className="mx-auto mt-2 max-w-xl font-light [overflow-wrap:anywhere] drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.6)]">
+            {quote ? <blockquote className="text-balance text-[15px] leading-6 text-white">{quote.text}</blockquote> : null}
+            <figcaption className="text-xs leading-5 text-white/90">
                 <div className={`${quote ? '' : 'py-3'} flex flex-wrap items-center justify-center gap-x-3`}>
                     {author && author.toLowerCase() !== provider?.toLowerCase() ? (
                         <span className="text-balance">{author}</span>
@@ -61,14 +62,14 @@ function DailyQuote({ quote, quoteError, quoteRefreshing, refreshQuote }: DailyQ
                     ) : null}
                     <div className="flex max-w-full items-center gap-2 [@media(any-pointer:coarse)]:-my-1">
                         {provider && sourceUrl ? (
-                            <a className={`${actionClass} underline decoration-white/40 underline-offset-2`}
+                            <a className={`${actionClass} underline decoration-white/50 underline-offset-2 hover:decoration-white`}
                                 href={sourceUrl} target="_blank" rel="noopener noreferrer" title={t('widgets:dataSource', { source: provider })}>
                                 {provider}
                             </a>
                         ) : provider ? <span>{provider}</span> : null}
                         {date && updated ? (
                             <button type="button"
-                                className={`${actionClass} shrink-0 text-xs tabular-nums text-white/85 underline decoration-dotted decoration-white/40 underline-offset-2`}
+                                className={`${actionClass} shrink-0 tabular-nums underline-offset-2 hover:underline aria-expanded:underline`}
                                 title={updated} aria-label={updated} aria-expanded={showUpdated}
                                 onClick={() => setShowUpdated(!showUpdated)} onBlur={() => setShowUpdated(false)}
                                 onKeyDown={event => { if (event.key === 'Escape') setShowUpdated(false) }}>
@@ -91,10 +92,10 @@ function DailyQuote({ quote, quoteError, quoteRefreshing, refreshQuote }: DailyQ
                         ) : null}
                     </div>
                 </div>
-                {showUpdated && updated ? <div className="pb-1 text-xs tabular-nums">{updated}</div> : null}
+                {showUpdated && updated ? <div className="tabular-nums">{updated}</div> : null}
                 {quote ? (
                     <div role="status" aria-atomic="true" className="text-amber-100">
-                        {status ? <span className="block pb-1" title={detail} aria-label={statusLabel}>{status}</span> : null}
+                        {status ? <span title={detail} aria-label={statusLabel}>{status}</span> : null}
                         {busy ? <span className="sr-only">{t('widgets:refreshingData')}</span> : null}
                     </div>
                 ) : null}

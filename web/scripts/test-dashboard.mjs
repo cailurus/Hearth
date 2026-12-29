@@ -460,8 +460,14 @@ async function exerciseDashboard() {
     find('[role=dialog] [aria-label=close]').click()
     await wait(() => !find('[role=dialog]') && text('A quiet moment'), 'Enabling the greeting did not load the quote')
     const caption = find('figcaption')
-    check(find('blockquote')?.textContent === 'A quiet moment' && caption?.innerText.includes('Avery Reed'),
+    const quote = find('blockquote')
+    check(quote?.textContent === 'A quiet moment' && caption?.innerText.includes('Avery Reed'),
         'Keep the author below the quote')
+    const quoteStyle = getComputedStyle(quote)
+    const surface = getComputedStyle(quote.closest('figure'))
+    check(surface.backgroundColor === 'rgba(0, 0, 0, 0)' && surface.backdropFilter === 'none', 'Quote gained a separate panel')
+    check(quoteStyle.fontWeight === getComputedStyle(find('h1 + div p')).fontWeight && quoteStyle.fontStyle === 'normal'
+        && parseFloat(getComputedStyle(caption).fontSize) < parseFloat(quoteStyle.fontSize), 'Quote typography lost its hierarchy')
     const source = caption.querySelector('a')
     check(source.href === 'https://zenquotes.io/' && source.innerText === 'ZenQuotes', 'Missing provider attribution')
     const author = caption.querySelector('span').getBoundingClientRect()
@@ -471,6 +477,8 @@ async function exerciseDashboard() {
     check(near(author.top + author.height / 2, icon.top + icon.height / 2) && icon.left - source.getBoundingClientRect().right < 80,
         'Refresh icon detached from the quote source')
     const stamp = caption.querySelector('time').closest('button')
+    check(getComputedStyle(source).textDecorationLine === 'underline' && getComputedStyle(stamp).textDecorationLine === 'none',
+        'Only the provider link should be underlined at rest')
     check(stamp.ariaLabel.includes('2026'), 'Full update date missing from accessible name')
     stamp.click()
     await wait(() => caption.innerText.includes(stamp.ariaLabel), 'Full update time unavailable on tap')
