@@ -33,6 +33,8 @@
     "deleteGroupConfirm": "确定要删除这个组及其所有内容吗？",
     "icon": "图标",
     "iconAuto": "自动获取",
+    "iconRefresh": "重新获取图标",
+    "iconFetchFailed": "未获取到有效图标，请检查链接后重试。",
     "iconUrl": "图标直链",
     "iconLibrary": "图标库",
     "iconAutoHint": "保存时将自动从链接地址获取网站图标",

@@ -1,17 +1,21 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
+
+	"github.com/morezhou/hearth/internal/icon"
 )
 
 type resolveIconRequest struct {
 	URL     string `json:"url"`
 	Refresh bool   `json:"refresh,omitempty"` // Force refresh, bypass cache
+	AppID   string `json:"appId,omitempty"`   // Background fill only, never an editor preview.
 }
 
 type resolveIconResponse struct {
@@ -32,36 +36,12 @@ func (s *Server) handleResolveIcon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cacheKey := sha256Hex(req.URL)
-
-	// If refresh is requested, delete the existing cache entry
-	if req.Refresh {
-		_ = s.store.DeleteIconCache(cacheKey)
-	} else {
-		// Check cache only if not refreshing
-		if e, ok, err := s.store.GetIconCache(cacheKey); err == nil && ok {
-			full := filepath.Join(s.cfg.DataDir, "icons", e.IconPath)
-			if _, err := os.Stat(full); err == nil {
-				writeJSON(w, http.StatusOK, resolveIconResponse{
-					Title:      "",
-					IconURL:    "/assets/icons/" + e.IconPath,
-					IconPath:   e.IconPath,
-					IconSource: e.IconSource,
-				})
-				return
-			}
+	res := s.resolveIcon(r.Context(), req.URL, req.Refresh)
+	if !req.Refresh && req.AppID != "" && res.IconPath != "" {
+		if err := s.store.FillMissingAppIcon(req.AppID, req.URL, res.IconPath, res.IconSource); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to save icon")
+			return
 		}
-	}
-
-	res, err := s.iconResolver.ResolveAndCache(r.Context(), req.URL)
-	if err != nil {
-		// Icon not found is not a client error; return 200 with empty icon
-		// so the frontend can still use the title / show a fallback.
-		writeJSON(w, http.StatusOK, resolveIconResponse{})
-		return
-	}
-	if res.IconPath != "" {
-		_ = s.store.SetIconCache(cacheKey, res.IconPath, res.IconSource)
 	}
 
 	writeJSON(w, http.StatusOK, resolveIconResponse{
@@ -70,6 +50,28 @@ func (s *Server) handleResolveIcon(w http.ResponseWriter, r *http.Request) {
 		IconPath:   res.IconPath,
 		IconSource: res.IconSource,
 	})
+}
+
+func (s *Server) resolveIcon(ctx context.Context, pageURL string, refresh bool) icon.Result {
+	cacheKey := sha256Hex(pageURL)
+	if !refresh {
+		if e, ok, err := s.store.GetIconCache(cacheKey); err == nil && ok {
+			full := filepath.Join(s.cfg.DataDir, "icons", e.IconPath)
+			if info, err := os.Stat(full); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+				return icon.Result{IconPath: e.IconPath, IconSource: e.IconSource}
+			}
+		}
+	}
+
+	// Bypass the old entry without deleting it. A failed refresh must leave
+	// the last good icon available to ordinary lookups.
+	resolver := *s.iconResolver
+	resolver.Refresh = refresh
+	res, err := resolver.ResolveAndCache(ctx, pageURL)
+	if err == nil && res.IconPath != "" {
+		_ = s.store.SetIconCache(cacheKey, res.IconPath, res.IconSource)
+	}
+	return res
 }
 
 func iconURLFromPath(p string) string {

@@ -145,12 +145,9 @@ export function EditItemDialog({
         setEditIconUrl('')
     }, [setEditLucideIcon, setEditIconMode, setEditIconUrl])
 
-    // Get current icon for preview
-    const currentIconPath = editIconMode === 'lucide' && editLucideIcon
-        ? `lucide:${editLucideIcon}`
-        : editIconMode === 'url'
-            ? editIconUrl
-            : editItem?.iconPath
+    const savedPath = editItem?.iconPath
+    const savedIcon = savedPath && !savedPath.startsWith('lucide:') ? `/assets/icons/${savedPath}` : null
+    const preview = editIconMode === 'url' ? editIconUrl.trim() : fetchedIconPreview ?? savedIcon
 
     return (
         <Modal
@@ -160,7 +157,7 @@ export function EditItemDialog({
             closeText={t('common:close')}
             maxWidthClass="max-w-lg"
         >
-            {editErr ? <div className="mb-3 rounded-lg border border-white/10 bg-black/40 p-3 text-sm">{editErr}</div> : null}
+            {editErr ? <div role="alert" className="mb-3 rounded-lg border border-white/10 bg-black/40 p-3 text-sm">{editErr}</div> : null}
             {editItem ? (
                 <form
                     onSubmit={(e) => {
@@ -497,18 +494,10 @@ export function EditItemDialog({
                                     <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-white/10 bg-white/5">
                                         {editIconMode === 'lucide' && editLucideIcon ? (
                                             <LucideIconDisplay name={editLucideIcon} className="h-7 w-7 text-white/80" />
-                                        ) : editIconMode === 'auto' && fetchedIconPreview ? (
+                                        ) : preview ? (
                                             <img
-                                                src={fetchedIconPreview}
-                                                alt=""
-                                                className="h-7 w-7 object-contain"
-                                                onError={(e) => {
-                                                    e.currentTarget.style.display = 'none'
-                                                }}
-                                            />
-                                        ) : currentIconPath && !currentIconPath.startsWith('lucide:') ? (
-                                            <img
-                                                src={`/assets/icons/${currentIconPath}`}
+                                                key={preview}
+                                                src={preview}
                                                 alt=""
                                                 className="h-7 w-7 object-contain"
                                                 onError={(e) => {
@@ -532,26 +521,18 @@ export function EditItemDialog({
                                 <div className="flex flex-wrap gap-2 mb-3">
                                     <button
                                         type="button"
-                                        disabled={editIconMode === 'auto' && (fetchingIcon || !editUrl.trim())}
-                                        onClick={() => {
-                                            if (editIconMode === 'auto') {
-                                                onFetchIcon()
-                                            } else {
-                                                setEditIconMode('auto')
-                                                setEditLucideIcon(null)
-                                                setEditIconUrl('')
-                                            }
-                                        }}
+                                        disabled={iconResolving || fetchingIcon || !editUrl.trim()}
+                                        onClick={onFetchIcon}
                                         className={`flex items-center gap-1.5 ${
                                             editIconMode === 'auto'
                                                 ? 'rounded-lg bg-white/20 px-3 py-2 text-sm disabled:opacity-40'
                                                 : 'rounded-lg bg-white/10 px-3 py-2 text-sm hover:bg-white/20'
                                         }`}
                                     >
-                                        {editIconMode === 'auto' && fetchingIcon ? (
+                                        {fetchingIcon ? (
                                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                         ) : null}
-                                        {t('common:iconAuto')}
+                                        {editIconMode === 'auto' ? t('common:iconRefresh') : t('common:iconAuto')}
                                     </button>
                                     <button
                                         type="button"
@@ -617,7 +598,7 @@ export function EditItemDialog({
                     )}
 
                     {editItem.url.startsWith('widget:') ? null : (
-                        <button type="submit" disabled={iconResolving} className="rounded-lg bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20 disabled:opacity-60">
+                        <button type="submit" disabled={iconResolving || fetchingIcon} className="rounded-lg bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20 disabled:opacity-60">
                             {t('common:save')}
                         </button>
                     )}

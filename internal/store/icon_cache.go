@@ -35,8 +35,12 @@ func (s *Store) SetIconCache(cacheKey, iconPath, iconSource string) error {
 	return err
 }
 
-// DeleteIconCache removes a specific entry from the icon cache
-func (s *Store) DeleteIconCache(cacheKey string) error {
-	_, err := s.db.Exec(`DELETE FROM icon_cache WHERE cache_key = ?`, cacheKey)
+// FillMissingAppIcon only applies a background result if the link still
+// needs an automatic icon. Edits made while the request ran take precedence.
+func (s *Store) FillMissingAppIcon(id, pageURL, iconPath, iconSource string) error {
+	_, err := s.db.Exec(`UPDATE apps SET icon_path = ?, icon_source = ?
+		WHERE id = ? AND url = ? AND COALESCE(icon_path, '') = ''
+		AND COALESCE(icon_source, '') IN ('', 'site', 'fallback', 'google', 'auto')`,
+		iconPath, iconSource, id, pageURL)
 	return err
 }

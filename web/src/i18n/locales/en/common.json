@@ -33,6 +33,8 @@
     "deleteGroupConfirm": "Delete this group and all its contents?",
     "icon": "Icon",
     "iconAuto": "Auto",
+    "iconRefresh": "Refresh icon",
+    "iconFetchFailed": "No valid icon found. Check the link and try again.",
     "iconUrl": "Icon URL",
     "iconLibrary": "Icon Library",
     "iconAutoHint": "Will auto-fetch favicon from URL on save",

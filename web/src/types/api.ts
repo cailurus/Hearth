@@ -100,4 +100,6 @@ export interface UpdateAppRequest {
 
 export interface IconResolveRequest {
     url: string
+    refresh?: boolean
+    appId?: string
 }
