@@ -38,7 +38,8 @@ type Resolver struct {
 	Client         *http.Client
 	InsecureClient *http.Client // For sites with self-signed certs
 	IconsDir       string
-	Refresh        bool // Request upstream revalidation for a manual refresh.
+	Refresh        bool     // Request upstream revalidation for a manual refresh.
+	refreshOrigin  *url.URL // Restrict requests introduced by an HTML navigation.
 }
 
 // Common browser User-Agent for better compatibility with websites
@@ -61,6 +62,9 @@ func (r *Resolver) newRequest(ctx context.Context, rawURL string) (*http.Request
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
+	}
+	if r.refreshOrigin != nil && !sameOrigin(r.refreshOrigin, req.URL) {
+		return nil, errors.New("off-origin request after meta refresh")
 	}
 	req.Header.Set("User-Agent", userAgent)
 	if r.Refresh {
@@ -95,14 +99,36 @@ func (r *Resolver) ResolveAndCache(ctx context.Context, pageURL string) (Result,
 
 	parsed := parseHTMLIcons(finalURL.String(), htmlBytes)
 	title := parsed.title
+	seen := map[string]bool{cleanURL: true, finalURL.String(): true}
+	for hop := 0; ; hop++ {
+		// Prefer icons declared for the tab over PWA installation artwork.
+		if iconFile, src, ok := r.tryCandidates(ctx, parsed.favicons, pageKey); ok {
+			return Result{Title: title, IconPath: iconFile, IconSource: src}, nil
+		}
+		if parsed.manifestURL != "" {
+			if iconFile, err := r.tryManifestIcons(ctx, parsed.manifestURL, pageKey); err == nil {
+				return Result{Title: title, IconPath: iconFile, IconSource: "site"}, nil
+			}
+		}
 
-	// Prefer icons declared for the tab over PWA installation artwork.
-	if iconFile, src, ok := r.tryCandidates(ctx, parsed.favicons, pageKey); ok {
-		return Result{Title: title, IconPath: iconFile, IconSource: src}, nil
-	}
-	if parsed.manifestURL != "" {
-		if iconFile, err := r.tryManifestIcons(ctx, parsed.manifestURL, pageKey); err == nil {
-			return Result{Title: title, IconPath: iconFile, IconSource: "site"}, nil
+		// Some landing pages navigate via HTML instead of an HTTP redirect.
+		// Keep the saved URL and cache key, resolving links against each document.
+		next := parsed.refreshURL
+		if next == "" || seen[next] || hop >= maxMetaRefreshes {
+			break
+		}
+		if hop == 0 {
+			r = r.restrictToOrigin(finalURL)
+		}
+		body, landing, err := r.fetchHTML(ctx, next)
+		if err != nil || seen[landing.String()] {
+			break
+		}
+		seen[next], seen[landing.String()] = true, true
+		finalURL = landing
+		parsed = parseHTMLIcons(finalURL.String(), body)
+		if parsed.title != "" {
+			title = parsed.title
 		}
 	}
 
@@ -268,7 +294,7 @@ func (r *Resolver) tryFallbacks(ctx context.Context, u *url.URL, pageKey, origin
 
 	// 2. Google favicon service — returns the real tab favicon that Google has
 	//    crawled (with JS execution), so it works for SPAs too.
-	if u.Host == originalHost && !isPrivateHost(u.Host) {
+	if r.refreshOrigin == nil && u.Host == originalHost && !isPrivateHost(u.Host) {
 		googleURL := fmt.Sprintf("https://www.google.com/s2/favicons?domain=%s&sz=128", u.Host)
 		iconFile, err := r.downloadIconForPage(ctx, googleURL, pageKey)
 		if err == nil {
@@ -417,6 +443,7 @@ type htmlParseResult struct {
 	favicons    []string // rel="icon" / rel="shortcut icon"
 	fallbacks   []string // apple-touch-icon, og:image, msapplication-TileImage
 	manifestURL string   // <link rel="manifest"> href, if any
+	refreshURL  string   // immediate HTML navigation, if any
 }
 
 // parseHTMLIcons extracts the page title, icon candidates split into favicon
@@ -483,14 +510,19 @@ base:
 
 			case "meta":
 				// og:image or msapplication-TileImage as low-priority fallback.
-				var prop, content string
+				var prop, content, httpEquiv string
 				for _, a := range n.Attr {
 					switch strings.ToLower(a.Key) {
 					case "property", "name":
 						prop = strings.ToLower(a.Val)
 					case "content":
 						content = a.Val
+					case "http-equiv":
+						httpEquiv = strings.TrimSpace(a.Val)
 					}
+				}
+				if res.refreshURL == "" && n.Parent.Data == "head" && strings.EqualFold(httpEquiv, "refresh") {
+					res.refreshURL = immediateRefreshURL(baseURL, content)
 				}
 				if content != "" {
 					if prop == "og:image" || prop == "msapplication-tileimage" {
