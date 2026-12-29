@@ -3,6 +3,7 @@
  */
 
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { useIconRefresh } from './useIconRefresh'
 import { usePendingSave } from './usePendingSave'
 import { widgetSizeFor, type WidgetSize } from '../widgets/layout'
 import { apiGet, apiPost, apiPut } from '../api'
@@ -129,11 +130,7 @@ export function useWidgetEditor({
     const [iconResolving, setIconResolving] = useState(false)
     const [widgetSaving, setWidgetSaving] = useState(false)
 
-    // Fetch-icon state (for "auto" mode manual refresh)
-    const [fetchingIcon, setFetchingIcon] = useState(false)
-    const [fetchedIconPreview, setFetchedIconPreview] = useState<string | null>(null)
-    const [fetchedIconResult, setFetchedIconResult] = useState<{ iconPath: string | null; iconSource: string | null } | null>(null)
-    const fetchIconSeqRef = useRef(0)
+    const { pending: fetchingIcon, result: fetchedIcon, error: iconError, refresh, reset: resetIcon } = useIconRefresh()
 
     const [widgetKind, setWidgetKind] = useState<WidgetKind>(null)
     const [wLocation, setWLocation] = useState<WeatherSettings>({ city: '' })
@@ -174,31 +171,16 @@ export function useWidgetEditor({
         lang,
     })
 
-    // ── handleFetchIcon (manual icon refresh in auto mode) ────────
     const handleFetchIcon = useCallback(async () => {
-        const trimmedUrl = editUrl.trim()
-        if (!trimmedUrl) return
-
-        const seq = ++fetchIconSeqRef.current
-        setFetchingIcon(true)
-        setFetchedIconPreview(null)
-        setFetchedIconResult(null)
-
-        try {
-            const res = await apiPost<IconResolve>('/api/icon/resolve', { url: trimmedUrl, refresh: true })
-            if (fetchIconSeqRef.current !== seq) return
-            if (res.iconPath) {
-                setFetchedIconPreview(`/assets/icons/${res.iconPath}`)
-                setFetchedIconResult({ iconPath: res.iconPath, iconSource: res.iconSource })
-            }
-        } catch {
-            // keep existing icon if resolve fails
-        } finally {
-            if (fetchIconSeqRef.current === seq) {
-                setFetchingIcon(false)
-            }
+        const url = editUrl.trim()
+        if (!url) return
+        const icon = await refresh(url)
+        if (icon?.iconPath) {
+            setEditIconMode('auto')
+            setEditLucideIcon(null)
+            setEditIconUrl('')
         }
-    }, [editUrl])
+    }, [editUrl, refresh])
 
     // ── openEditItem ──────────────────────────────────────────────
     const openEditItem = useCallback((item: AppItem) => {
@@ -225,10 +207,7 @@ export function useWidgetEditor({
             setEditIconUrl('')
         }
         setIconResolving(false)
-        setFetchingIcon(false)
-        setFetchedIconPreview(null)
-        setFetchedIconResult(null)
-        fetchIconSeqRef.current++
+        resetIcon()
 
         const widgetType = widgetKindFromUrl(item.url)
         if (widgetType) {
@@ -273,7 +252,7 @@ export function useWidgetEditor({
             setWidgetKind(null)
         }
         openEditDialog()
-    }, [isAdmin, openEditDialog])
+    }, [isAdmin, openEditDialog, resetIcon])
 
     // ── effects ───────────────────────────────────────────────────
 
@@ -378,7 +357,7 @@ export function useWidgetEditor({
     // ── saveItem (links only) ──────
     const saveItem = useCallback(async (e: FormEvent) => {
         e.preventDefault()
-        if (!isAdmin || !editItem) return
+        if (!isAdmin || !editItem || fetchingIcon || iconResolving) return
         setEditErr(null)
 
         if (widgetKind) return
@@ -393,26 +372,25 @@ export function useWidgetEditor({
         if (editIconMode === 'lucide' && editLucideIcon) {
             iconPath = `lucide:${editLucideIcon}`
             iconSource = 'lucide'
-        } else {
-            setIconResolving(true)
-            try {
-                if (editIconMode === 'auto') {
-                    if (fetchedIconResult) {
-                        iconPath = fetchedIconResult.iconPath
-                        iconSource = fetchedIconResult.iconSource
-                    } else {
-                        const res = await apiPost<IconResolve>('/api/icon/resolve', { url, refresh: true })
-                        iconPath = res.iconPath || null
-                        iconSource = res.iconSource || null
-                    }
-                } else if (editIconMode === 'url' && editIconUrl.trim()) {
-                    iconPath = editIconUrl.trim()
-                    iconSource = 'url'
+        } else if (editIconMode === 'url' && editIconUrl.trim()) {
+            iconPath = editIconUrl.trim()
+            iconSource = 'url'
+        } else if (editIconMode === 'auto') {
+            // A failed manual attempt must not retry on Save or erase the last good icon.
+            let icon = fetchedIcon
+            if (!icon && !iconError && (url !== editItem.url || !iconPath)) {
+                setIconResolving(true)
+                try {
+                    icon = await apiPost<IconResolve>('/api/icon/resolve', { url })
+                } catch {
+                    // The link can still be saved with its current icon.
+                } finally {
+                    setIconResolving(false)
                 }
-            } catch {
-                // keep existing icon if resolve fails
-            } finally {
-                setIconResolving(false)
+            }
+            if (icon?.iconPath) {
+                iconPath = icon.iconPath
+                iconSource = icon.iconSource
             }
         }
 
@@ -430,28 +408,37 @@ export function useWidgetEditor({
         } catch (e2) {
             setEditErr(e2 instanceof Error ? e2.message : 'failed')
         }
-    }, [isAdmin, editItem, editName, editDesc, editUrl, editIconMode, editIconUrl, editLucideIcon, fetchedIconResult, widgetKind, updateApp, closeEditDialog])
+    }, [isAdmin, editItem, editName, editDesc, editUrl, editIconMode, editIconUrl, editLucideIcon, fetchedIcon, iconError, fetchingIcon, iconResolving, widgetKind, updateApp, closeEditDialog])
 
     // ── return ────────────────────────────────────────────────────
     return {
         closeEditor,
-        editErr: editErr || saveError,
+        editErr: editErr || iconError || saveError,
         editItem,
         editName,
         setEditName,
         editDesc,
         setEditDesc,
         editUrl,
-        setEditUrl,
+        setEditUrl: value => {
+            resetIcon()
+            setEditUrl(value)
+        },
         editIconMode,
-        setEditIconMode,
+        setEditIconMode: mode => {
+            resetIcon()
+            setEditIconMode(mode)
+        },
         editIconUrl,
-        setEditIconUrl,
+        setEditIconUrl: value => {
+            resetIcon()
+            setEditIconUrl(value)
+        },
         editLucideIcon,
         setEditLucideIcon,
         iconResolving,
         fetchingIcon,
-        fetchedIconPreview,
+        fetchedIconPreview: fetchedIcon?.iconUrl ?? null,
         onFetchIcon: handleFetchIcon,
         saveItem,
         widgetKind,

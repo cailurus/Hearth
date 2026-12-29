@@ -56,6 +56,7 @@ async function exerciseDashboard() {
     let metricsCalls = 0
     let backgroundCalls = 0
     let layoutWrites = 0
+    const iconRequests = []
     let savedMetrics
     let rssCalls = 0
     let rssWrites = 0
@@ -114,6 +115,14 @@ async function exerciseDashboard() {
             case '/api/apps/status':
                 statusCalls++
                 return json({ items: [{ id: 'app', status: 'error', statusCode: 500, latencyMs: 1 }] })
+            case '/api/icon/resolve':
+                iconRequests.push(JSON.parse(options.body))
+                return json(iconRequests.length === 1
+                    ? { iconPath: 'fixture.svg', iconUrl: '/assets/icons/fixture.svg', iconSource: 'site' }
+                    : { iconPath: '', iconUrl: '', iconSource: '' })
+            case '/api/apps/app':
+                Object.assign(apps[3], JSON.parse(options.body))
+                return json({ ok: true })
             case '/api/apps/metrics':
                 if (rejectFirstEdit) {
                     rejectFirstEdit = false
@@ -324,6 +333,26 @@ async function exerciseDashboard() {
     const addLink = [...document.querySelectorAll('[aria-label=add]')].find(el => !el.closest('.widget-region'))
     await checkReopen(addLink, '[role=dialog] form input', '')
 
+    const editLink = () => appName.closest('a').parentElement.querySelector('[aria-label=edit]').click()
+    const iconPreview = () => find('[role=dialog] img[src="/assets/icons/fixture.svg"]')?.naturalWidth
+    check(iconRequests.length === 0, 'Background refresh touched a custom icon')
+    editLink()
+    await wait(() => button('Auto'), 'Missing automatic icon option')
+    button('Auto').click()
+    await wait(iconPreview, 'Refresh did not display a decoded preview')
+    check(apps[3].iconPath === 'lucide:Server', 'Preview changed the saved icon')
+    button('Save').click()
+    await wait(() => !find('[role=dialog]') && find('a img[src="/assets/icons/fixture.svg"]')?.naturalWidth,
+        'Saved icon missing from the card')
+    editLink()
+    await wait(iconPreview, 'Reopened editor lost the saved icon')
+    button('Refresh icon').click()
+    await wait(() => find('[role=alert]') && iconPreview(), 'Failed refresh hid the icon or error')
+    button('Save').click()
+    await wait(() => !find('[role=dialog]'), 'Saving after a failed refresh did not close the editor')
+    check(iconRequests.length === 2 && iconRequests.every(req => req.refresh && req.url === location.origin)
+        && apps[3].iconPath === 'fixture.svg' && apps[3].iconSource === 'site', 'Save retried or cleared the icon')
+
     for (const kind of ['weather', 'timezones']) {
         check(card(kind).dataset.size === 'large', `Legacy ${kind} did not switch to 2×2`)
         card(kind).querySelector('[aria-label=edit]').click()
@@ -439,6 +468,10 @@ const server = createServer(async (req, res) => {
         return result.resolve(message)
     }
     if (path === '/') return res.end(index.replace('<body>', `<body>${script}`))
+    if (path === '/assets/icons/fixture.svg') {
+        res.setHeader('content-type', 'image/svg+xml')
+        return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle r="8"/></svg>')
+    }
     if (/^\/assets\/[\w.-]+\.(js|css)$/.test(path)) {
         res.setHeader('content-type', path.endsWith('.js') ? 'text/javascript' : 'text/css')
         return res.end(await readFile(new URL(path.slice(1), dist)))

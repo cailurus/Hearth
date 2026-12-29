@@ -1,8 +1,8 @@
 import { useState, useCallback, useRef, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Modal } from '../ui'
-import { apiPost } from '../../api'
-import type { WidgetKind, IconResolve, WeatherSettings } from '../../types'
+import { useIconRefresh } from '../../hooks/useIconRefresh'
+import type { WidgetKind, WeatherSettings } from '../../types'
 import { DEFAULT_CLOCKS } from '../../utils/helpers'
 import { WIDGET_LABEL_KEYS } from '../../utils/constants'
 import { Loader2, Image as ImageIcon } from 'lucide-react'
@@ -87,57 +87,27 @@ function AddItemForm({
     const [iconMode, setIconMode] = useState<IconMode>('none')
     const [iconUrl, setIconUrl] = useState('')
 
-    // Fetch state
-    const [fetchingMeta, setFetchingMeta] = useState(false)
-    const [previewIcon, setPreviewIcon] = useState<string | null>(null)
-    const [resolvedIcon, setResolvedIcon] = useState<{ iconPath: string | null; iconSource: string | null }>({
-        iconPath: null,
-        iconSource: null,
-    })
+    const { pending: fetchingMeta, result: resolvedIcon, error: iconError, refresh, reset: resetIcon } = useIconRefresh()
 
     // Lucide icon picker state
     const [showIconPicker, setShowIconPicker] = useState(false)
     const [selectedLucideIcon, setSelectedLucideIcon] = useState<string | null>(null)
 
     const userEditedNameRef = useRef(false)
-    const fetchSeqRef = useRef(0)
 
-    // Manual icon fetch
     const handleFetchIcon = useCallback(async () => {
         const trimmedUrl = url.trim()
         if (!trimmedUrl || !isValidUrl(trimmedUrl)) return
-
-        // Switch back to default mode (show fetched result)
-        setIconMode('none')
-        setSelectedLucideIcon(null)
-        setIconUrl('')
-
-        const seq = ++fetchSeqRef.current
-        setFetchingMeta(true)
-        setPreviewIcon(null)
-        setResolvedIcon({ iconPath: null, iconSource: null })
-
-        try {
-            const res = await apiPost<IconResolve>('/api/icon/resolve', { url: trimmedUrl, refresh: true })
-            if (fetchSeqRef.current !== seq) return
-
-            if (res.iconPath) {
-                setPreviewIcon(`/assets/icons/${res.iconPath}`)
-                setResolvedIcon({ iconPath: res.iconPath, iconSource: res.iconSource })
-            }
-
-            // Auto-fill name if user hasn't manually edited it
-            if (res.title && !userEditedNameRef.current && !name.trim()) {
-                setName(res.title)
-            }
-        } catch {
-            if (fetchSeqRef.current !== seq) return
-        } finally {
-            if (fetchSeqRef.current === seq) {
-                setFetchingMeta(false)
-            }
+        const icon = await refresh(trimmedUrl)
+        if (icon?.iconPath) {
+            setIconMode('none')
+            setSelectedLucideIcon(null)
+            setIconUrl('')
         }
-    }, [url, name])
+        if (icon?.title && !userEditedNameRef.current && !name.trim()) {
+            setName(icon.title)
+        }
+    }, [url, name, refresh])
 
     const handleNameChange = (value: string) => {
         setName(value)
@@ -217,8 +187,8 @@ function AddItemForm({
                     name: trimmedName,
                     description: desc || null,
                     url: trimmedUrl,
-                    iconPath: resolvedIcon.iconPath,
-                    iconSource: resolvedIcon.iconSource,
+                    iconPath: resolvedIcon?.iconPath ?? null,
+                    iconSource: resolvedIcon?.iconSource ?? null,
                 })
                 onClose()
             } catch (err) {
@@ -234,9 +204,8 @@ function AddItemForm({
         setSelectedLucideIcon(iconName)
         setIconMode('lucide')
         setIconUrl('')
-        setPreviewIcon(null)
-        setResolvedIcon({ iconPath: null, iconSource: null })
-    }, [])
+        resetIcon()
+    }, [resetIcon])
 
     // Current preview icon based on state
     const currentPreview = (() => {
@@ -246,8 +215,8 @@ function AddItemForm({
         if (iconMode === 'url' && iconUrl.trim()) {
             return { type: 'url' as const, src: iconUrl.trim() }
         }
-        if (previewIcon) {
-            return { type: 'url' as const, src: previewIcon }
+        if (resolvedIcon) {
+            return { type: 'url' as const, src: resolvedIcon.iconUrl }
         }
         return null
     })()
@@ -256,9 +225,9 @@ function AddItemForm({
 
     return (
         <>
-            {error && (
-                <div className="mb-3 rounded-lg border border-white/10 bg-black/40 p-3 text-sm">
-                    {error}
+            {(error || iconError) && (
+                <div role="alert" className="mb-3 rounded-lg border border-white/10 bg-black/40 p-3 text-sm">
+                    {error || iconError}
                 </div>
             )}
             {groupKind === 'system' ? (
@@ -315,9 +284,7 @@ function AddItemForm({
                             value={url}
                             onChange={(e) => {
                                 setUrl(e.target.value)
-                                // Clear stale fetched icon when URL changes
-                                setPreviewIcon(null)
-                                setResolvedIcon({ iconPath: null, iconSource: null })
+                                resetIcon()
                             }}
                             placeholder="https://example.com"
                             className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none placeholder:text-white/30"
@@ -343,6 +310,7 @@ function AddItemForm({
                                     <LucideIconDisplay name={currentPreview.name} className="h-7 w-7 text-white/80" />
                                 ) : currentPreview?.type === 'url' ? (
                                     <img
+                                        key={currentPreview.src}
                                         src={currentPreview.src}
                                         alt=""
                                         className="h-7 w-7 object-contain"
@@ -359,7 +327,7 @@ function AddItemForm({
                                     ? `Lucide: ${selectedLucideIcon}`
                                     : iconMode === 'url'
                                         ? t('common:iconCustomUrl')
-                                        : resolvedIcon.iconPath
+                                        : resolvedIcon?.iconPath
                                             ? t('common:iconAutoFromUrl')
                                             : t('common:iconAutoHint')}
                             </div>
@@ -381,6 +349,7 @@ function AddItemForm({
                             <button
                                 type="button"
                                 onClick={() => {
+                                    resetIcon()
                                     setIconMode('url')
                                     setSelectedLucideIcon(null)
                                 }}
@@ -411,7 +380,10 @@ function AddItemForm({
                                 <div className="mb-1 text-xs text-white/70">{t('common:iconUrlHint')}</div>
                                 <input
                                     value={iconUrl}
-                                    onChange={(e) => setIconUrl(e.target.value)}
+                                    onChange={(e) => {
+                                        resetIcon()
+                                        setIconUrl(e.target.value)
+                                    }}
                                     placeholder="https://example.com/icon.png"
                                     className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none"
                                 />
@@ -443,7 +415,7 @@ function AddItemForm({
                     </label>
                     <button
                         type="submit"
-                        disabled={loading || !name.trim() || !url.trim()}
+                        disabled={loading || fetchingMeta || !name.trim() || !url.trim()}
                         className="rounded-lg bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20 disabled:opacity-50"
                     >
                         {loading ? t('common:adding') : t('common:add')}

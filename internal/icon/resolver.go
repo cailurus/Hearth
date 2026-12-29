@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +38,7 @@ type Resolver struct {
 	Client         *http.Client
 	InsecureClient *http.Client // For sites with self-signed certs
 	IconsDir       string
+	Refresh        bool // Request upstream revalidation for a manual refresh.
 }
 
 // Common browser User-Agent for better compatibility with websites
@@ -54,6 +57,18 @@ func New(iconsDir string) *Resolver {
 	}
 }
 
+func (r *Resolver) newRequest(ctx context.Context, rawURL string) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	if r.Refresh {
+		req.Header.Set("Cache-Control", "no-cache")
+	}
+	return req, nil
+}
+
 func (r *Resolver) ResolveAndCache(ctx context.Context, pageURL string) (Result, error) {
 	u, err := url.Parse(pageURL)
 	if err != nil || u.Scheme == "" || u.Host == "" {
@@ -69,37 +84,36 @@ func (r *Resolver) ResolveAndCache(ctx context.Context, pageURL string) (Result,
 
 	pageKey := hashString(cleanURL)
 
-	// Step 1: Try to fetch HTML and extract icon candidates.
 	htmlBytes, finalURL, err := r.fetchHTML(ctx, cleanURL)
+	if finalURL == nil {
+		finalURL = u
+	}
 	if err != nil {
 		slog.Debug("failed to fetch HTML", "url", cleanURL, "error", err)
-		return r.tryFallbacks(ctx, u, pageKey)
+		return r.tryFallbacks(ctx, finalURL, pageKey, u.Host)
 	}
 
-	parsed := parseHTMLIcons(finalURL, htmlBytes)
+	parsed := parseHTMLIcons(finalURL.String(), htmlBytes)
 	title := parsed.title
 
-	// Step 2: Try manifest icons — PWA manifests contain the definitive
-	// favicon set and are what browsers actually use for tabs on JS-heavy sites.
+	// Prefer icons declared for the tab over PWA installation artwork.
+	if iconFile, src, ok := r.tryCandidates(ctx, parsed.favicons, pageKey); ok {
+		return Result{Title: title, IconPath: iconFile, IconSource: src}, nil
+	}
 	if parsed.manifestURL != "" {
 		if iconFile, err := r.tryManifestIcons(ctx, parsed.manifestURL, pageKey); err == nil {
 			return Result{Title: title, IconPath: iconFile, IconSource: "site"}, nil
 		}
 	}
 
-	// Step 3: Try favicon candidates (rel="icon" / rel="shortcut icon").
-	if iconFile, src, ok := r.tryCandidates(ctx, parsed.favicons, pageKey); ok {
-		return Result{Title: title, IconPath: iconFile, IconSource: src}, nil
-	}
-
-	// Step 4: Try well-known fallback paths (/favicon.ico, etc.) + Google.
-	result, err := r.tryFallbacks(ctx, u, pageKey)
+	// Well-known paths belong to the final document, not its <base> or the redirector.
+	result, err := r.tryFallbacks(ctx, finalURL, pageKey, u.Host)
 	if err == nil {
 		result.Title = title
 		return result, nil
 	}
 
-	// Step 5: Try non-tab fallbacks (apple-touch-icon, og:image) as last resort.
+	// Try non-tab fallbacks (apple-touch-icon, og:image) as a last resort.
 	if iconFile, src, ok := r.tryCandidates(ctx, parsed.fallbacks, pageKey); ok {
 		return Result{Title: title, IconPath: iconFile, IconSource: src}, nil
 	}
@@ -137,11 +151,10 @@ func (r *Resolver) tryCandidates(ctx context.Context, candidates []string, pageK
 // tryManifestIcons fetches a web-app manifest JSON and tries to download icons
 // from it, preferring small square sizes (16-64px) that match browser tab favicons.
 func (r *Resolver) tryManifestIcons(ctx context.Context, manifestURL string, pageKey string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, manifestURL, nil)
+	req, err := r.newRequest(ctx, manifestURL)
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "application/json,*/*;q=0.5")
 
 	resp, err := r.Client.Do(req)
@@ -183,7 +196,7 @@ func (r *Resolver) tryManifestIcons(ctx context.Context, manifestURL string, pag
 		if ic.Src == "" {
 			continue
 		}
-		href := resolveURL(manifestURL, ic.Src)
+		href := resolveURL(resp.Request.URL.String(), ic.Src)
 		p := manifestIconPriority(ic.Sizes)
 		candidates = append(candidates, iconCandidate{href: href, priority: p})
 	}
@@ -233,7 +246,7 @@ func manifestIconPriority(sizes string) int {
 // Fallback paths
 // ---------------------------------------------------------------------------
 
-func (r *Resolver) tryFallbacks(ctx context.Context, u *url.URL, pageKey string) (Result, error) {
+func (r *Resolver) tryFallbacks(ctx context.Context, u *url.URL, pageKey, originalHost string) (Result, error) {
 	baseURL := fmt.Sprintf("%s://%s", u.Scheme, u.Host)
 
 	// 1. Standard favicon well-known paths (what browsers actually show in tabs).
@@ -255,7 +268,7 @@ func (r *Resolver) tryFallbacks(ctx context.Context, u *url.URL, pageKey string)
 
 	// 2. Google favicon service — returns the real tab favicon that Google has
 	//    crawled (with JS execution), so it works for SPAs too.
-	if !isPrivateHost(u.Host) {
+	if u.Host == originalHost && !isPrivateHost(u.Host) {
 		googleURL := fmt.Sprintf("https://www.google.com/s2/favicons?domain=%s&sz=128", u.Host)
 		iconFile, err := r.downloadIconForPage(ctx, googleURL, pageKey)
 		if err == nil {
@@ -341,21 +354,20 @@ func allowInsecureRetry(rawURL string) bool {
 // HTML fetching (with automatic TLS-error retry using insecure client)
 // ---------------------------------------------------------------------------
 
-func (r *Resolver) fetchHTML(ctx context.Context, pageURL string) ([]byte, string, error) {
+func (r *Resolver) fetchHTML(ctx context.Context, pageURL string) ([]byte, *url.URL, error) {
 	htmlBytes, finalURL, err := r.fetchHTMLWithClient(ctx, pageURL, r.Client)
-	if err != nil {
-		if isTLSError(err) && allowInsecureRetry(pageURL) {
-			slog.Debug("retrying with insecure client due to TLS error (private host)", "url", pageURL)
-			return r.fetchHTMLWithClient(ctx, pageURL, r.InsecureClient)
-		}
-		return nil, pageURL, err
+	if err != nil && isTLSError(err) && allowInsecureRetry(pageURL) {
+		slog.Debug("retrying with insecure client due to TLS error (private host)", "url", pageURL)
+		return r.fetchHTMLWithClient(ctx, pageURL, r.InsecureClient)
 	}
-	return htmlBytes, finalURL, nil
+	return htmlBytes, finalURL, err
 }
 
-func (r *Resolver) fetchHTMLWithClient(ctx context.Context, pageURL string, client *http.Client) ([]byte, string, error) {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
-	req.Header.Set("User-Agent", userAgent)
+func (r *Resolver) fetchHTMLWithClient(ctx context.Context, pageURL string, client *http.Client) ([]byte, *url.URL, error) {
+	req, err := r.newRequest(ctx, pageURL)
+	if err != nil {
+		return nil, nil, err
+	}
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 	req.Header.Set("Accept-Language", "en-US,en;q=0.9,zh-CN;q=0.8,zh;q=0.7")
 	req.Header.Set("Accept-Encoding", "identity")
@@ -363,11 +375,11 @@ func (r *Resolver) fetchHTMLWithClient(ctx context.Context, pageURL string, clie
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, pageURL, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 
-	finalURL := resp.Request.URL.String()
+	finalURL := resp.Request.URL
 
 	// Accept any non-5xx response — many internal pages return 401/403 with
 	// valid HTML that contains icon links.
@@ -419,6 +431,19 @@ func parseHTMLIcons(baseURL string, htmlBytes []byte) htmlParseResult {
 	var favicons []iconCandidate
 	var fallbacks []iconCandidate
 
+	// The first base href applies even to links appearing before it.
+base:
+	for n := range doc.Descendants() {
+		if n.Type == html.ElementNode && n.Data == "base" {
+			for _, a := range n.Attr {
+				if a.Key == "href" {
+					baseURL = resolveURL(baseURL, strings.TrimSpace(a.Val))
+					break base
+				}
+			}
+		}
+	}
+
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
@@ -429,30 +454,31 @@ func parseHTMLIcons(baseURL string, htmlBytes []byte) htmlParseResult {
 				}
 
 			case "link":
-				var rel, href, sizes string
+				var rel, href, sizes, mediaType string
 				for _, a := range n.Attr {
 					switch strings.ToLower(a.Key) {
 					case "rel":
 						rel = strings.ToLower(a.Val)
 					case "href":
-						href = a.Val
+						href = strings.TrimSpace(a.Val)
 					case "sizes":
 						sizes = strings.ToLower(a.Val)
+					case "type":
+						mediaType, _, _ = mime.ParseMediaType(a.Val)
 					}
 				}
 				if href == "" {
 					break
 				}
-				if rel == "manifest" {
+				rels := strings.Fields(rel)
+				switch {
+				case slices.Contains(rels, "icon"):
+					p := iconPriority(mediaType, sizes, href)
+					favicons = append(favicons, iconCandidate{href: resolveURL(baseURL, href), priority: p})
+				case slices.Contains(rels, "manifest"):
 					res.manifestURL = resolveURL(baseURL, href)
-				} else if strings.Contains(rel, "icon") {
-					p := iconPriority(rel, sizes, href)
-					c := iconCandidate{href: resolveURL(baseURL, href), priority: p}
-					if strings.Contains(rel, "apple-touch-icon") {
-						fallbacks = append(fallbacks, c)
-					} else {
-						favicons = append(favicons, c)
-					}
+				case strings.Contains(rel, "apple-touch-icon"):
+					fallbacks = append(fallbacks, iconCandidate{href: resolveURL(baseURL, href), priority: 100})
 				}
 
 			case "meta":
@@ -496,21 +522,26 @@ func parseHTMLIcons(baseURL string, htmlBytes []byte) htmlParseResult {
 		return out
 	}
 
+	// Equally suitable tab icons are tried in reverse declaration order.
+	slices.Reverse(favicons)
 	res.favicons = dedup(favicons)
 	res.fallbacks = dedup(fallbacks)
 	return res
 }
 
-func iconPriority(rel, sizes, href string) int {
-	p := 0
-	if strings.Contains(rel, "apple-touch-icon") {
-		p = 100
-	} else if strings.Contains(rel, "icon") {
-		p = 50
-	} else if strings.Contains(rel, "shortcut") {
-		p = 10
+func iconPriority(mediaType, sizes, href string) int {
+	// Rank the path without stripping version queries from the download URL.
+	iconPath, _, _ := strings.Cut(href, "?")
+	iconPath, _, _ = strings.Cut(iconPath, "#")
+	ext := strings.ToLower(path.Ext(iconPath))
+	if mediaType == "image/svg+xml" || ext == ".svg" {
+		return 100
+	}
+	if slices.Contains(strings.Fields(sizes), "any") {
+		return 75
 	}
 
+	p := 0
 	// Prefer standard favicon sizes (16-64px); penalize oversized icons that
 	// are likely logos rather than tab favicons.
 	if sizes != "" && sizes != "any" {
@@ -529,12 +560,9 @@ func iconPriority(rel, sizes, href string) int {
 		}
 	}
 
-	hrefLower := strings.ToLower(href)
-	if strings.HasSuffix(hrefLower, ".svg") {
-		p += 25
-	} else if strings.HasSuffix(hrefLower, ".png") {
+	if ext == ".png" {
 		p += 20
-	} else if strings.HasSuffix(hrefLower, ".webp") {
+	} else if ext == ".webp" {
 		p += 15
 	}
 
@@ -570,9 +598,7 @@ func resolveURL(base, href string) string {
 // Icon downloading (with TLS-error retry)
 // ---------------------------------------------------------------------------
 
-func (r *Resolver) downloadIcon(ctx context.Context, iconURL string) (string, error) {
-	return r.downloadIconForPage(ctx, iconURL, "")
-}
+const maxIconBytes = 1 << 20
 
 func (r *Resolver) downloadIconForPage(ctx context.Context, iconURL string, pageKey string) (string, error) {
 	iconFile, err := r.downloadIconWithClient(ctx, iconURL, pageKey, r.Client)
@@ -587,8 +613,10 @@ func (r *Resolver) downloadIconForPage(ctx context.Context, iconURL string, page
 }
 
 func (r *Resolver) downloadIconWithClient(ctx context.Context, iconURL string, pageKey string, client *http.Client) (string, error) {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, iconURL, nil)
-	req.Header.Set("User-Agent", userAgent)
+	req, err := r.newRequest(ctx, iconURL)
+	if err != nil {
+		return "", err
+	}
 	req.Header.Set("Accept", "image/*,*/*;q=0.8")
 	resp, err := client.Do(req)
 	if err != nil {
@@ -599,51 +627,12 @@ func (r *Resolver) downloadIconWithClient(ctx context.Context, iconURL string, p
 		return "", fmt.Errorf("bad status: %d", resp.StatusCode)
 	}
 
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxIconBytes+1))
 	if err != nil {
 		return "", err
 	}
-	if len(data) == 0 {
-		return "", errors.New("empty response")
-	}
-
-	if !looksLikeImage(data) {
-		return "", errors.New("response doesn't look like an image")
-	}
-
-	h := sha256.New()
-	if pageKey != "" {
-		h.Write([]byte(pageKey))
-		h.Write([]byte(":"))
-	}
-	h.Write(data)
-	sum := hex.EncodeToString(h.Sum(nil))
-
-	ext := extFromContentType(resp.Header.Get("Content-Type"))
-	if ext == "" {
-		ext = path.Ext(resp.Request.URL.Path)
-		if ext == "" {
-			ext = detectImageExt(data)
-		}
-	}
-	if ext == "" {
-		ext = ".ico"
-	}
-	if !strings.HasPrefix(ext, ".") {
-		ext = "." + ext
-	}
-
-	filename := sum + ext
-	full := filepath.Join(r.IconsDir, filename)
-	if err := osWriteFileAtomic(full, data); err != nil {
-		return "", err
-	}
-	return filename, nil
+	return r.saveIcon(data, pageKey)
 }
-
-// ---------------------------------------------------------------------------
-// Data URI handling
-// ---------------------------------------------------------------------------
 
 func (r *Resolver) saveDataURI(dataURI string, pageKey string) (string, error) {
 	if !strings.HasPrefix(dataURI, "data:") {
@@ -666,20 +655,22 @@ func (r *Resolver) saveDataURI(dataURI string, pageKey string) (string, error) {
 			return "", err
 		}
 	} else {
-		decoded, err := url.QueryUnescape(dataStr)
+		decoded, err := url.PathUnescape(dataStr)
 		if err != nil {
 			return "", err
 		}
 		data = []byte(decoded)
 	}
-	if len(data) == 0 {
-		return "", errors.New("empty data URI")
-	}
+	return r.saveIcon(data, pageKey)
+}
 
-	mediaType := strings.Split(header, ";")[0]
-	ext := extFromMediaType(mediaType)
+func (r *Resolver) saveIcon(data []byte, pageKey string) (string, error) {
+	if len(data) < 4 || len(data) > maxIconBytes {
+		return "", errors.New("invalid icon size")
+	}
+	ext := detectImageExt(data)
 	if ext == "" {
-		ext = ".ico"
+		return "", errors.New("response doesn't look like an image")
 	}
 
 	h := sha256.New()
@@ -714,97 +705,46 @@ func isTLSError(err error) bool {
 		strings.Contains(msg, "tls")
 }
 
-func looksLikeImage(data []byte) bool {
-	if len(data) < 4 {
-		return false
-	}
-	// PNG
-	if data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 {
-		return true
-	}
-	// JPEG
-	if data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF {
-		return true
-	}
-	// GIF
-	if data[0] == 0x47 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x38 {
-		return true
-	}
-	// ICO
-	if data[0] == 0x00 && data[1] == 0x00 && (data[2] == 0x01 || data[2] == 0x02) && data[3] == 0x00 {
-		return true
-	}
-	// WebP
-	if len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
-		return true
-	}
-	// SVG
-	if data[0] == '<' {
-		s := strings.ToLower(string(data[:min(len(data), 256)]))
-		if strings.Contains(s, "<svg") || strings.Contains(s, "<?xml") {
-			return true
-		}
-	}
-	// BMP
-	if data[0] == 0x42 && data[1] == 0x4D {
-		return true
-	}
-	return false
-}
-
+// Derive the served file type from the bytes, including for extensionless
+// URLs and servers returning generic application/octet-stream.
 func detectImageExt(data []byte) string {
-	if len(data) < 4 {
-		return ""
-	}
-	if data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 {
-		return ".png"
-	}
-	if data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF {
-		return ".jpg"
-	}
-	if data[0] == 0x47 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x38 {
-		return ".gif"
-	}
-	if data[0] == 0x00 && data[1] == 0x00 && (data[2] == 0x01 || data[2] == 0x02) && data[3] == 0x00 {
-		return ".ico"
-	}
-	if len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
-		return ".webp"
-	}
-	if data[0] == '<' {
-		return ".svg"
-	}
-	return ""
-}
-
-func extFromContentType(ct string) string {
-	mt, _, _ := mime.ParseMediaType(ct)
-	return extFromMediaType(mt)
-}
-
-func extFromMediaType(mt string) string {
-	switch strings.ToLower(mt) {
+	switch http.DetectContentType(data) {
 	case "image/png":
 		return ".png"
 	case "image/jpeg":
 		return ".jpg"
 	case "image/webp":
 		return ".webp"
-	case "image/svg+xml":
-		return ".svg"
 	case "image/x-icon", "image/vnd.microsoft.icon":
 		return ".ico"
 	case "image/gif":
 		return ".gif"
-	default:
-		return ""
+	case "image/bmp":
+		return ".bmp"
 	}
+	// Login pages may contain an inline SVG or start with an XML declaration.
+	// Only accept an SVG document, including leading comments or whitespace.
+	var root struct{ XMLName xml.Name }
+	if xml.Unmarshal(data, &root) == nil && root.XMLName.Local == "svg" {
+		return ".svg"
+	}
+	return ""
 }
 
 func osWriteFileAtomic(p string, data []byte) error {
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	// Several tabs may resolve the same content-addressed file concurrently.
+	f, err := os.CreateTemp(filepath.Dir(p), ".icon-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), p)
 }

@@ -227,69 +227,40 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
         defaultLon: settings?.weather?.lon,
     })
 
-    // Background refresh favicons for custom apps in auto mode.
-    // Triggers on first load AND whenever a new app is added — previously the
-    // dep was `[apps.length > 0]`, a boolean that stayed `true` forever after
-    // the first non-empty render and silently skipped the refresh for any
-    // subsequently-added app, which is exactly what users hit when they
-    // created an app without clicking the "auto-fetch" button in the dialog.
-    //
-    // We dedupe by app id via a ref so re-runs (caused by the apps array
-    // reference changing on every reload) only fetch icons we haven't tried
-    // yet in this session.
-    const refreshedIconAppIdsRef = useRef<Set<string>>(new Set())
+    // Only fill gaps. Saved choices (including custom icons) belong to the
+    // link until the editor explicitly refreshes and saves a new one.
+    const attemptedIcons = useRef(new Map<string, string>())
     useEffect(() => {
-        if (apps.length === 0) return
-
-        const autoIconSources = new Set(['site', 'fallback', 'google', 'auto'])
-        const seen = refreshedIconAppIdsRef.current
-
-        const customApps = apps.filter((a) => {
-            if (seen.has(a.id)) return false
-            if (a.url.startsWith('widget:') || !a.url.trim()) return false
-            if (a.iconPath?.startsWith('lucide:')) return false
-            if (!a.iconSource) return true
-            return autoIconSources.has(a.iconSource)
-        })
-        if (customApps.length === 0) return
+        if (!isAdmin) return
+        const seen = attemptedIcons.current
+        const automatic = new Set(['site', 'fallback', 'google', 'auto'])
+        const missing = apps.filter(app =>
+            !app.iconPath && app.source !== 'docker' && !app.url.startsWith('widget:') && app.url.trim()
+            && (!app.iconSource || automatic.has(app.iconSource)) && seen.get(app.id) !== app.url
+        )
+        if (missing.length === 0) return
 
         let cancelled = false
-
-        let anyChanged = false
-        const refreshIcons = async () => {
-            for (const app of customApps) {
+        const fillIcons = async () => {
+            let changed = false
+            for (const app of missing) {
                 if (cancelled) break
-                // Mark before the fetch so a fast subsequent reload doesn't
-                // re-enqueue this app while it's already in flight.
-                seen.add(app.id)
+                seen.set(app.id, app.url)
                 try {
-                    const res = await apiPost<IconResolve>('/api/icon/resolve', {
-                        url: app.url,
-                        refresh: true,
-                    })
-                    if (cancelled) break
-                    if (res.iconPath && res.iconPath !== app.iconPath) {
-                        anyChanged = true
-                    }
+                    const res = await apiPost<IconResolve>('/api/icon/resolve', { url: app.url, appId: app.id })
+                    if (res.iconPath) changed = true
                 } catch {
-                    // Silently ignore — this is background refresh.
+                    // Background fetches are best effort.
                 }
             }
-            if (!cancelled && anyChanged) {
-                await reload()
-            }
+            if (!cancelled && changed) await reload()
         }
-
-        // Slight delay so we don't block initial paint.
-        const timer = window.setTimeout(() => {
-            void refreshIcons()
-        }, 1000)
-
+        const timer = window.setTimeout(fillIcons, 1000)
         return () => {
             cancelled = true
             window.clearTimeout(timer)
         }
-    }, [apps, reload])
+    }, [apps, isAdmin, reload])
 
     const openAddForGroup = useCallback(
         (groupId: string | null) => {
