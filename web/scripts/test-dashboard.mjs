@@ -54,6 +54,7 @@ async function exerciseDashboard() {
     let statusCalls = 0
     let metricsCalls = 0
     let backgroundCalls = 0
+    let layoutWrites = 0
     let savedMetrics
     let rssCalls = 0
     let rssWrites = 0
@@ -98,6 +99,17 @@ async function exerciseDashboard() {
                     return json({ error: 'temporary failure' }, 503)
                 }
                 return json(tag ? [...apps, { ...apps[3], id: 'docker:abc', name: 'Label app', source: 'docker' }] : apps)
+            case '/api/widgets/layout': {
+                const { groupId, columns, positions } = JSON.parse(options.body)
+                check(options.method === 'PUT' && groupId === 'sys', 'Wrong layout request')
+                for (const [id, position] of Object.entries(positions)) {
+                    const app = apps.find(a => a.id === id)
+                    app.widgetPositions ??= {}
+                    app.widgetPositions[columns] = position
+                }
+                layoutWrites++
+                return json({ ok: true })
+            }
             case '/api/apps/status':
                 statusCalls++
                 return json({ items: [{ id: 'app', status: 'error', statusCode: 500, latencyMs: 1 }] })
@@ -211,6 +223,65 @@ async function exerciseDashboard() {
         && faces[0].bottom < faces[2].top && faces[0].right < faces[1].left, 'Wrong four-city grid')
     check(clockBody.scrollHeight <= clockBody.clientHeight + 1 && clockBody.scrollWidth <= clockBody.clientWidth + 1,
         'World clock should fit without scrolling')
+
+    // The browser determines the original positions of legacy cards. Pin
+    // every sibling on the first drop, including when the first cell empties.
+    const region = find('.widget-region')
+    const grid = find('.widget-grid')
+    const resize = async width => {
+        region.style.width = width + 'px'
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    }
+    const cells = () => {
+        const { left, top, width } = grid.getBoundingClientRect()
+        const css = getComputedStyle(grid)
+        const step = (width + parseFloat(css.columnGap)) / Number(css.getPropertyValue('--columns'))
+        const occupied = new Set()
+        const result = {}
+        for (const el of grid.children) {
+            const box = el.getBoundingClientRect()
+            const col = Math.round((box.left - left) / step)
+            const row = Math.round((box.top - top) / step)
+            check(box.right <= left + width + 1 && box.width > 0, 'Widget escaped the grid')
+            for (let x = col; x < col + Math.round(box.width / step); x++) {
+                for (let y = row; y < row + Math.round(box.height / step); y++) {
+                    const key = x + ',' + y
+                    check(!occupied.has(key), 'Overlapping widgets')
+                    occupied.add(key)
+                }
+            }
+            result[el.dataset.widgetId] = [row, col]
+        }
+        check(Object.keys(result).length === 7, 'Missing widgets')
+        return result
+    }
+    await resize(960)
+    const initial = cells()
+    const metrics = card('metrics')
+    const pointer = (type, x, y) => metrics.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, pointerType: 'mouse', isPrimary: true, pointerId: 1, clientX: x, clientY: y,
+    }))
+    const box = metrics.getBoundingClientRect()
+    metrics.setPointerCapture = () => {} // synthetic pointers lack a native capture target
+    pointer('pointerdown', box.left + 20, box.top + 20)
+    await new Promise(requestAnimationFrame)
+    const targetY = grid.getBoundingClientRect().bottom + 32
+    pointer('pointermove', box.left + 20, targetY)
+    await wait(() => find('.widget-drop[data-valid=true]'), 'Missing drop preview on new row')
+    pointer('pointerup', box.left + 20, targetY)
+    delete metrics.setPointerCapture
+    await wait(() => metrics.style.gridRow && !grid.hasAttribute('aria-busy'), 'Layout was not reloaded')
+    const placed = cells()
+    check(placed.metrics[0] > initial.metrics[0], 'First widget did not move')
+    for (const id in initial) {
+        if (id !== 'metrics') check(String(initial[id]) === String(placed[id]), 'A sibling moved')
+    }
+    for (const width of [740, 358, 960]) {
+        await resize(width)
+        cells()
+    }
+    check(JSON.stringify(cells()) === JSON.stringify(placed) && layoutWrites === 1, 'Resize overwrote the desktop layout')
+    region.style.width = ''
 
     // Reopen before Modal finishes its exit animation. Cancelled drafts must be discarded.
     const checkReopen = async (trigger, selector, initial) => {

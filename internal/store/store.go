@@ -180,6 +180,9 @@ func (s *Store) Migrate() error {
 	if err := s.addColumnIfMissing("apps", "description", `TEXT`); err != nil {
 		return err
 	}
+	if err := s.addColumnIfMissing("apps", "widget_positions", `TEXT`); err != nil {
+		return err
+	}
 	if err := s.addColumnIfMissing("groups", "kind", `TEXT NOT NULL DEFAULT 'app'`); err != nil {
 		return err
 	}

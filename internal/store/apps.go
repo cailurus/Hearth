@@ -13,7 +13,7 @@ func (s *Store) ListApps() ([]AppItem, error) {
 }
 
 func listApps(db queryer) ([]AppItem, error) {
-	rows, err := db.Query(`SELECT id, group_id, name, description, url, icon_path, icon_source, sort_order, created_at FROM apps ORDER BY group_id ASC, sort_order ASC, created_at ASC`)
+	rows, err := db.Query(`SELECT id, group_id, name, description, url, icon_path, icon_source, sort_order, created_at, widget_positions FROM apps ORDER BY group_id ASC, sort_order ASC, created_at ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -22,7 +22,7 @@ func listApps(db queryer) ([]AppItem, error) {
 	out := make([]AppItem, 0)
 	for rows.Next() {
 		var a AppItem
-		if err := rows.Scan(&a.ID, &a.GroupID, &a.Name, &a.Description, &a.URL, &a.IconPath, &a.IconSource, &a.SortOrder, &a.CreatedAt); err != nil {
+		if err := rows.Scan(&a.ID, &a.GroupID, &a.Name, &a.Description, &a.URL, &a.IconPath, &a.IconSource, &a.SortOrder, &a.CreatedAt, &a.WidgetPositions); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -102,8 +102,8 @@ func (s *Store) DeleteAppsByGroupID(groupID string) error {
 
 func (s *Store) AppByID(id string) (AppItem, bool, error) {
 	var a AppItem
-	err := s.db.QueryRow(`SELECT id, group_id, name, description, url, icon_path, icon_source, sort_order, created_at FROM apps WHERE id = ?`, id).
-		Scan(&a.ID, &a.GroupID, &a.Name, &a.Description, &a.URL, &a.IconPath, &a.IconSource, &a.SortOrder, &a.CreatedAt)
+	err := s.db.QueryRow(`SELECT id, group_id, name, description, url, icon_path, icon_source, sort_order, created_at, widget_positions FROM apps WHERE id = ?`, id).
+		Scan(&a.ID, &a.GroupID, &a.Name, &a.Description, &a.URL, &a.IconPath, &a.IconSource, &a.SortOrder, &a.CreatedAt, &a.WidgetPositions)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return AppItem{}, false, nil

@@ -1,5 +1,11 @@
 {
     "weather": "Weather",
+    "moveWidget": "Drag to move widget",
+    "gridCell": "Row {{row}} · Column {{col}}",
+    "swapWidgets": "Swap positions",
+    "gridOccupied": "Space occupied",
+    "gridOutside": "Outside grid",
+    "gridSaveFailed": "Couldn’t save the layout. Try again.",
     "followDefault": "Leave blank to follow the default city",
     "weatherCity": "City",
     "weatherLocation": "Location",

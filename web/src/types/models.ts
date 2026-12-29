@@ -69,6 +69,11 @@ export interface Group {
     createdAt: number
 }
 
+export interface WidgetPosition {
+    row: number
+    col: number
+}
+
 /**
  * App 链接项
  */
@@ -80,6 +85,7 @@ export interface AppItem {
     url: string
     iconPath: string | null
     iconSource: string | null
+    widgetPositions?: Record<number, WidgetPosition>
     sortOrder: number
     createdAt: number
     /**
