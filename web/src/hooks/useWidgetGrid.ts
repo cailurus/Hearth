@@ -102,7 +102,9 @@ export function useWidgetGrid(items: AppItem[], isAdmin: boolean, reload: () => 
     const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
         if (!isAdmin || saving || drag || !columns || !event.isPrimary || event.button !== 0) return
         const target = event.target as Element
-        if (target.closest('a,button,input,textarea,select,[contenteditable]')) return
+        // React also bubbles events from widget dialogs rendered in a portal.
+        if (!event.currentTarget.contains(target)) return
+        if (target.closest('a,button,[role="button"],input,textarea,select,[contenteditable]')) return
         if (event.pointerType !== 'mouse' && !target.closest('.widget-title')) return
         event.preventDefault() // keep the enclosing group's native drag from starting
         event.currentTarget.setPointerCapture(event.pointerId)

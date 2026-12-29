@@ -40,6 +40,7 @@ async function exerciseDashboard() {
         { id: 'calendar', groupId: 'sys', name: 'Holidays', url: 'widget:holidays?c=CN#today' },
         { id: 'clocks', groupId: 'sys', name: 'World clock', url: 'widget:timezones', description: '{"clocks":[],"size":"wide"}' },
         { id: 'rss', groupId: 'sys', name: 'RSS', url: 'widget:rss', description: '{"size":"tall","feeds":["https://example.org/feed"]}' },
+        { id: 'docker', groupId: 'sys', name: 'Docker', url: 'widget:docker' },
     ].map((app, sortOrder) => ({ ...app, sortOrder }))
     let settings = {
         language: 'en', siteTitle: 'Fixture', greeting: { enabled: false },
@@ -124,6 +125,8 @@ async function exerciseDashboard() {
                 rssWrites++
                 apps.find(app => app.id === 'rss').description = JSON.parse(options.body).description
                 return json({ ok: true })
+            case '/api/widgets/docker':
+                return json({ available: true, containers: [], totalCpu: 0, totalMemUsed: 0, totalMemLimit: 0 })
             case '/api/widgets/rss':
                 rssCalls++
                 return json({ items: [{ title: 'Fixture story', link: 'https://example.org/story' }] })
@@ -193,6 +196,27 @@ async function exerciseDashboard() {
     window.dispatchEvent(new Event('online'))
     await wait(() => text('First note'), 'Admin did not reload notes')
     const card = kind => find(`[data-widget="${kind}"]`)
+    // Synthetic clicks alone skip the pointer capture that can redirect a
+    // real click from a nested control to the enclosing draggable card.
+    const docker = card('docker')
+    let captured = false
+    docker.setPointerCapture = () => { captured = true }
+    const press = target => {
+        target.dispatchEvent(new PointerEvent('pointerdown', {
+            bubbles: true, cancelable: true, pointerType: 'mouse', isPrimary: true, pointerId: 1,
+        }))
+        check(!captured, 'Docker card captured a press on ' + target.outerHTML.slice(0, 80))
+    }
+    await wait(() => docker.querySelector('.docker-counts strong'), 'Docker summary missing')
+    const count = docker.querySelector('.docker-counts strong')
+    press(count)
+    count.click()
+    await wait(() => find('[role=dialog][aria-label="Container Details"]'), 'Docker details did not open')
+    press(find('[role=dialog] .tabular-nums'))
+    delete docker.setPointerCapture
+    find('[role=dialog] [aria-label=close]').click()
+    await wait(() => !find('[role=dialog]'), 'Docker details did not close')
+
     const appName = [...document.querySelectorAll('main a div')].find(el => el.textContent === 'Test link')
     const appTitle = getComputedStyle(appName)
     const appPanel = getComputedStyle(appName.closest('a'))
@@ -252,7 +276,7 @@ async function exerciseDashboard() {
             }
             result[el.dataset.widgetId] = [row, col]
         }
-        check(Object.keys(result).length === 7, 'Missing widgets')
+        check(Object.keys(result).length === 8, 'Missing widgets')
         return result
     }
     await resize(960)
