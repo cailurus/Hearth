@@ -28,6 +28,8 @@ To reset a forgotten password, replace `NEW_PASSWORD` in `docker compose exec he
 
 Sign in to add services and drag groups or cards into place. Press `Ctrl+K` or `⌘K` to search.
 
+Drag a widget to an empty cell or a new row in its group to leave gaps. Line up two cards of the same size to swap them. A red preview means the card won’t fit. Press `Esc` to cancel. On touchscreens, drag the title and swipe the content to scroll. Hearth saves the two-, four- and six-column layouts separately. Each starts in the existing order.
+
 Choose a size (rows × columns) when adding a widget. For widgets with two sizes, use the gear button to switch later.
 
 - Weather and World Clock use 2×2. Weather compares seven days of highs and lows. World Clock shows four cities.

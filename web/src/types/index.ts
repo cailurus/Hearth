@@ -14,6 +14,7 @@ export type {
     SourceError,
     Group,
     AppItem,
+    WidgetPosition,
     BackgroundInfo,
     Weather,
     WeatherDaily,

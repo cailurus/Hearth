@@ -539,6 +539,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                                     <GroupBlock
                                         key="__ungrouped__"
                                         groupId={null}
+                                        reload={reload}
                                         name={tr('common:ungrouped')}
                                         groupKind={'app'}
                                         items={groupItems(null)}
@@ -586,6 +587,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                                 <div key={g.id} draggable={isAdmin} {...getDragHandlers(g.id)} className={dragWrapClass}>
                                     <GroupBlock
                                         groupId={g.id}
+                                        reload={reload}
                                         name={displayGroupName(g.name, lang)}
                                         groupKind={g.kind || 'app'}
                                         items={groupItems(g.id)}

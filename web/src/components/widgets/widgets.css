@@ -2,6 +2,7 @@
    share a group without reserving an entire widget's height for each link. */
 .widget-region { container: region / inline-size; }
 .widget-grid {
+    position: relative;
     --columns: 2;
     --gap: clamp(10px, 1.6cqw, 18px);
     --cell: calc((var(--grid-width, 100cqw) + var(--gap)) / var(--columns) - var(--gap));
@@ -19,6 +20,39 @@
 /* Cap the last single-column layout before two square cards fit side by side. */
 @container region (width < 600px) {
     .widget-region > * { --grid-width: min(444px, 100cqw); width: var(--grid-width); margin-inline: auto; }
+}
+.widget-grid[data-dragging] {
+    --step: calc(var(--cell) + var(--gap));
+    padding-bottom: calc(2 * var(--step));
+    cursor: grabbing;
+    user-select: none;
+    background-image: linear-gradient(to right, #ffffff40 1px, transparent 1px),
+                      linear-gradient(to bottom, #ffffff40 1px, transparent 1px);
+    background-size: var(--step) var(--step);
+    background-position: calc(var(--gap) / -2) calc(var(--gap) / -2);
+}
+.widget-drop {
+    position: absolute;
+    z-index: 20;
+    pointer-events: none;
+    display: grid;
+    place-items: center;
+    border: 2px dashed white;
+    border-radius: 16px;
+    background: rgb(186 230 253 / 30%);
+}
+.widget-drop[data-valid="false"] { border-color: #fda4af; background: rgb(159 18 57 / 36%); }
+.widget-drop span {
+    padding: 5px 9px;
+    border-radius: 8px;
+    background: rgb(0 0 0 / 70%);
+    font-size: 13px;
+    color: white;
+}
+.widget-grip { display: none; }
+.widget-title[title] { touch-action: none; user-select: none; }
+@media (any-pointer: coarse) {
+    .widget-grip { display: inline-block; width: 14px; height: 16px; margin-left: -4px; }
 }
 .widget-card {
     container: card / size;

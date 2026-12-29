@@ -1,5 +1,11 @@
 {
     "weather": "天气",
+    "moveWidget": "拖动以移动小组件",
+    "gridCell": "第 {{row}} 行 · 第 {{col}} 列",
+    "swapWidgets": "交换位置",
+    "gridOccupied": "位置已被占用",
+    "gridOutside": "超出网格",
+    "gridSaveFailed": "布局保存失败，请重试。",
     "followDefault": "留空时跟随默认城市",
     "weatherCity": "城市",
     "weatherLocation": "位置",

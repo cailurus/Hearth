@@ -324,6 +324,7 @@ func (s *Server) buildRouter() chi.Router {
 		r.With(s.requireAdmin).Put("/api/apps/{id}", s.handleUpdateApp)
 		r.With(s.requireAdmin).Delete("/api/apps/{id}", s.handleDeleteApp)
 		r.With(s.requireAdmin).Post("/api/apps/reorder", s.handleReorderApps)
+		r.With(s.requireAdmin).Put("/api/widgets/layout", s.handleWidgetLayout)
 
 		r.Get("/api/icons/lucide/search", s.handleSearchLucideIcons)
 		r.Get("/api/icons/lucide/all", s.handleListAllLucideIcons)

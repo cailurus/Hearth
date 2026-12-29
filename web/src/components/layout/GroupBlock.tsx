@@ -4,7 +4,7 @@
 
 import { memo, useState, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Cog, Trash2 } from 'lucide-react'
+import { Cog, GripVertical, Trash2 } from 'lucide-react'
 import type { AppItem } from '../../types'
 import { AppIcon } from '../cards/AppIcon'
 import { DockerBadge } from '../cards/DockerBadge'
@@ -16,8 +16,7 @@ import { WidgetStatusFooter } from '../ui/WidgetStatusFooter'
 import { useWidgetData } from '../../contexts/WidgetDataContext'
 import { WIDGET_LABEL_KEYS } from '../../utils/constants'
 
-import { safeParseJSON, widgetKindFromUrl } from '../../utils'
-import { widgetSizeFor } from '../../widgets/layout'
+import { useWidgetGrid } from '../../hooks/useWidgetGrid'
 import '../widgets/widgets.css'
 import { getWidget } from '../../widgets/registry'
 
@@ -34,6 +33,7 @@ interface GroupBlockProps {
     onDelete: (id: string) => void
     onDeleteGroup?: (groupId: string) => void
     onRenameGroup?: (groupId: string, name: string) => void
+    reload: () => Promise<void>
     onReorder: (groupId: string | null, ids: string[]) => Promise<void>
     localTimezone: string
     statusMap?: Record<string, AppStatusItem>
@@ -51,6 +51,7 @@ function GroupBlockImpl({
     onDeleteGroup,
     onRenameGroup,
     onReorder,
+    reload,
     statusMap,
 }: GroupBlockProps) {
     // Widget fetch state used to be 21 props drilled from HomePage. They're
@@ -84,7 +85,7 @@ function GroupBlockImpl({
         setRenaming(false)
     }, [renameValue, name, groupId, onRenameGroup])
 
-    const hasWidgets = items.some(item => widgetKindFromUrl(item.url) !== null)
+    const { gridRef, cards, hasWidgets, onPointerDown, preview, saving, failed } = useWidgetGrid(items, isAdmin, reload)
 
     const dragItems = items
 
@@ -104,6 +105,11 @@ function GroupBlockImpl({
     return (
         <div className={hasWidgets ? 'group widget-region' : 'group'}>
             <div className="mb-3 flex items-center gap-2">
+                {failed && isAdmin && (
+                    <div role="alert" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-xl bg-black/80 px-4 py-2 text-sm text-white">
+                        {t('widgets:gridSaveFailed')}
+                    </div>
+                )}
                 {renaming ? (
                     <input
                         ref={renameInputRef}
@@ -153,6 +159,9 @@ function GroupBlockImpl({
                 ) : null}
             </div>
             <div
+                ref={gridRef}
+                aria-busy={saving || undefined}
+                data-dragging={preview ? true : undefined}
                 className={
                     hasWidgets
                         ? 'widget-grid'
@@ -162,77 +171,22 @@ function GroupBlockImpl({
                 {items.length === 0 ? (
                     <div className="dashboard-panel col-span-full rounded-2xl p-3 text-sm dashboard-secondary">{t('widgets:noItems')}</div>
                 ) : (
-                    items.map((a) => {
-                        const widget = widgetKindFromUrl(a.url)
-                        if (widget) {
-                            const cfg = safeParseJSON(a.description)
-                            const size = widgetSizeFor(widget, cfg?.size)
-
-                            // When being dragged, show a ghost placeholder
-                            const isDragging = draggingId === a.id
-                            const isDropTarget = dropTargetId === a.id && draggingId && draggingId !== a.id
-
+                    items.map((a, index) => {
+                        const card = cards[index]
+                        if (card) {
+                            const { widget, cfg, size } = card
+                            const isDragging = preview?.target.id === a.id
                             return (
                                 <div
                                     key={a.id}
+                                    data-widget-id={a.id}
                                     data-widget={widget} data-size={size}
-                                    className={`dashboard-panel widget-card group/card relative flex flex-col overflow-hidden rounded-2xl text-sm ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-30' : isDropTarget ? 'ring-2 ring-white/70' : ''}`}
-                                    draggable={isAdmin}
-                                    onDragStart={(e) => {
-                                        if (!isAdmin) return
-                                        draggingIdRef.current = a.id
-                                        e.dataTransfer.effectAllowed = 'move'
-                                        e.dataTransfer.setData('text/plain', a.id)
-                                        // Create a clipped drag ghost to avoid showing full scrollable content
-                                        const el = e.currentTarget
-                                        const ghost = el.cloneNode(true) as HTMLElement
-                                        ghost.style.width = `${el.offsetWidth}px`
-                                        ghost.style.height = `${el.offsetHeight}px`
-                                        ghost.style.overflow = 'hidden'
-                                        ghost.style.position = 'absolute'
-                                        ghost.style.top = '-9999px'
-                                        ghost.style.left = '-9999px'
-                                        document.body.appendChild(ghost)
-                                        e.dataTransfer.setDragImage(ghost, e.nativeEvent.offsetX, e.nativeEvent.offsetY)
-                                        setTimeout(() => document.body.removeChild(ghost), 0)
-                                        // Delay state update so browser can capture drag image first
-                                        setTimeout(() => {
-                                            setDraggingId(a.id)
-                                        }, 0)
-                                    }}
-                                    onDragEnd={() => {
-                                        draggingIdRef.current = null
-                                        setDraggingId(null)
-                                        setDropTargetId(null)
-                                    }}
-                                    onDragEnter={(e) => {
-                                        if (!isAdmin) return
-                                        const fromId = draggingIdRef.current
-                                        if (!fromId || fromId === a.id) return
-                                        e.preventDefault()
-                                        setDropTargetId(a.id)
-                                    }}
-                                    onDragOver={(e) => {
-                                        if (!isAdmin) return
-                                        const fromId = draggingIdRef.current
-                                        if (!fromId || fromId === a.id) return
-                                        e.preventDefault()
-                                        e.dataTransfer.dropEffect = 'move'
-                                        if (dropTargetId !== a.id) {
-                                            setDropTargetId(a.id)
-                                        }
-                                    }}
-                                    onDrop={async (e) => {
-                                        if (!isAdmin) return
-                                        e.preventDefault()
-                                        const fromId = draggingIdRef.current || e.dataTransfer.getData('text/plain')
-                                        draggingIdRef.current = null
-                                        setDraggingId(null)
-                                        setDropTargetId(null)
-                                        if (!fromId || fromId === a.id) return
-                                        const next = getNextOrder(fromId, a.id)
-                                        if (!next) return
-                                        await onReorder(groupId, next)
+                                    style={card.style}
+                                    className={`dashboard-panel widget-card group/card relative flex flex-col overflow-hidden rounded-2xl text-sm ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-30' : ''}`}
+                                    onPointerDown={isAdmin ? onPointerDown : undefined}
+                                    onDragStart={event => {
+                                        event.stopPropagation()
+                                        event.preventDefault()
                                     }}
                                 >
                                     {isAdmin ? (
@@ -261,7 +215,8 @@ function GroupBlockImpl({
                                             </button>
                                         </div>
                                     ) : null}
-                                    <div className="widget-title truncate font-medium">
+                                    <div className="widget-title truncate font-medium" title={isAdmin ? t('widgets:moveWidget') : undefined}>
+                                        {isAdmin && <GripVertical className="widget-grip" aria-hidden="true" />}
                                         {WIDGET_LABEL_KEYS[widget] ? t(WIDGET_LABEL_KEYS[widget] as never) : widget}
                                     </div>
                                     <div className="widget-body min-h-0 min-w-0 flex-1 overflow-auto scrollbar-thin">
@@ -420,6 +375,11 @@ function GroupBlockImpl({
                             </div>
                         )
                     })
+                )}
+                {preview && (
+                    <div className="widget-drop" style={preview.style} data-valid={preview.valid} role="status">
+                        <span>{t(`widgets:${preview.label}`, preview.target)}</span>
+                    </div>
                 )}
             </div>
         </div>

@@ -281,6 +281,26 @@ func (s *Server) handleDeleteApp(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+func (s *Server) handleWidgetLayout(w http.ResponseWriter, r *http.Request) {
+	var layout store.WidgetLayout
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&layout); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	err := s.store.SaveWidgetLayout(layout)
+	switch {
+	case errors.Is(err, store.ErrInvalidLayout):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, store.ErrLayoutChanged):
+		writeError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		slog.Error("failed to save widget layout", "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to save widget layout")
+	default:
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
+}
+
 func (s *Server) handleReorderApps(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
