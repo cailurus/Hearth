@@ -53,6 +53,7 @@ async function exerciseDashboard() {
     let finishOldRequest
     let tag = false
     let statusCalls = 0
+    let finishQuoteRefresh
     let metricsCalls = 0
     let backgroundCalls = 0
     let layoutWrites = 0
@@ -134,6 +135,13 @@ async function exerciseDashboard() {
                 rssWrites++
                 apps.find(app => app.id === 'rss').description = JSON.parse(options.body).description
                 return json({ ok: true })
+            case '/api/widgets/quote':
+                if (url.searchParams.get('refresh') === '1') {
+                    return new Promise(resolve => {
+                        finishQuoteRefresh = () => resolve(json({ text: 'New words', author: ' zenquotes ' }))
+                    })
+                }
+                return json({ text: 'A quiet moment', author: 'Avery Reed', fetchedAt: 1798500000 })
             case '/api/widgets/docker':
                 return json({ available: true, containers: [], totalCpu: 0, totalMemUsed: 0, totalMemLimit: 0 })
             case '/api/widgets/rss':
@@ -448,6 +456,40 @@ async function exerciseDashboard() {
     find('fieldset input[type=checkbox]').click()
     await sleep(450)
     check(settings.siteTitle === 'Restored' && settings.weather.city === 'London' && settings.greeting.enabled, 'Old edit overwrote import')
+
+    find('[role=dialog] [aria-label=close]').click()
+    await wait(() => !find('[role=dialog]') && text('A quiet moment'), 'Enabling the greeting did not load the quote')
+    const caption = find('figcaption')
+    const quote = find('blockquote')
+    check(quote?.textContent === 'A quiet moment' && caption?.innerText.includes('Avery Reed'),
+        'Keep the author below the quote')
+    const quoteStyle = getComputedStyle(quote)
+    const surface = getComputedStyle(quote.closest('figure'))
+    check(surface.backgroundColor === 'rgba(0, 0, 0, 0)' && surface.backdropFilter === 'none', 'Quote gained a separate panel')
+    check(quoteStyle.fontWeight === getComputedStyle(find('h1 + div p')).fontWeight && quoteStyle.fontStyle === 'normal'
+        && parseFloat(getComputedStyle(caption).fontSize) < parseFloat(quoteStyle.fontSize), 'Quote typography lost its hierarchy')
+    const source = caption.querySelector('a')
+    check(source.href === 'https://zenquotes.io/' && source.innerText === 'ZenQuotes', 'Missing provider attribution')
+    const author = caption.querySelector('span').getBoundingClientRect()
+    const icon = caption.querySelector('button svg').getBoundingClientRect()
+    const title = find('h1').getBoundingClientRect()
+    check(near((author.left + icon.right) / 2, title.left + title.width / 2), 'Quote attribution drifted off the title axis')
+    check(near(author.top + author.height / 2, icon.top + icon.height / 2) && icon.left - source.getBoundingClientRect().right < 80,
+        'Refresh icon detached from the quote source')
+    const stamp = caption.querySelector('time').closest('button')
+    check(getComputedStyle(source).textDecorationLine === 'underline' && getComputedStyle(stamp).textDecorationLine === 'none',
+        'Only the provider link should be underlined at rest')
+    check(stamp.ariaLabel.includes('2026'), 'Full update date missing from accessible name')
+    stamp.click()
+    await wait(() => caption.innerText.includes(stamp.ariaLabel), 'Full update time unavailable on tap')
+    stamp.click()
+    const refresh = caption.querySelector('[aria-label=Refresh]')
+    refresh.click()
+    await wait(() => finishQuoteRefresh && refresh.ariaDisabled === 'true', 'Missing forced quote refresh')
+    check(near(refresh.getBoundingClientRect().top + refresh.offsetHeight / 2, icon.top + icon.height / 2), 'Quote moved during refresh')
+    finishQuoteRefresh()
+    await wait(() => text('New words'), 'Quote did not refresh')
+    check(caption.innerText.trim() === 'ZenQuotes', 'Repeated provider as author or showed a missing timestamp')
 }
 
 const dist = new URL('../dist/', import.meta.url)
