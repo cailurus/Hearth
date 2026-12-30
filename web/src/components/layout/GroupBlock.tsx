@@ -16,7 +16,8 @@ import { WidgetStatusFooter } from '../ui/WidgetStatusFooter'
 import { useWidgetData } from '../../contexts/WidgetDataContext'
 import { WIDGET_LABEL_KEYS } from '../../utils/constants'
 
-import { useWidgetGrid, type useWidgetDrag } from '../../hooks/useWidgetGrid'
+import { useWidgetGrid } from '../../hooks/useWidgetGrid'
+import type { useLinkDrag } from '../../hooks/useLinkDrag'
 import '../widgets/widgets.css'
 import { getWidget } from '../../widgets/registry'
 
@@ -33,8 +34,7 @@ interface GroupBlockProps {
     onDelete: (id: string) => void
     onDeleteGroup?: (groupId: string) => void
     onRenameGroup?: (groupId: string, name: string) => void
-    widgetDrag: ReturnType<typeof useWidgetDrag>
-    onReorder: (groupId: string | null, ids: string[]) => Promise<void>
+    linkDrag: ReturnType<typeof useLinkDrag>
     localTimezone: string
     statusMap?: Record<string, AppStatusItem>
     lang?: 'zh' | 'en'
@@ -51,8 +51,7 @@ function GroupBlockImpl({
     onDelete,
     onDeleteGroup,
     onRenameGroup,
-    onReorder,
-    widgetDrag,
+    linkDrag,
     statusMap,
 }: GroupBlockProps) {
     // Widget fetch state used to be 21 props drilled from HomePage. They're
@@ -60,10 +59,6 @@ function GroupBlockImpl({
     // 21, with all per-instance state consolidated under byId.
     const { byId, metrics, metricsErr, netRate } = useWidgetData()
     const { t } = useTranslation(['widgets', 'common'])
-    const [draggingId, setDraggingId] = useState<string | null>(null)
-    const [dropTargetId, setDropTargetId] = useState<string | null>(null)
-    const draggingIdRef = useRef<string | null>(null)
-
     // Inline rename state
     const [renaming, setRenaming] = useState(false)
     const [renameValue, setRenameValue] = useState('')
@@ -87,27 +82,17 @@ function GroupBlockImpl({
     }, [renameValue, name, groupId, onRenameGroup])
 
     const { gridRef, cards, hasWidgets } = useWidgetGrid(items)
-    const { onPointerDown, saving, expanded } = widgetDrag
-    const preview = widgetDrag.preview?.grid.groupId === groupId ? widgetDrag.preview : null
-    const acceptsWidgets = groupId && !isDockerGroup && (groupKind === 'app' || groupKind === 'system')
+    const acceptsLinks = isAdmin && groupKind === 'app' && !isDockerGroup
+    const preview = acceptsLinks && linkDrag.preview?.to === (groupId ?? '') ? linkDrag.preview : null
     const links = items.filter((_, index) => !cards[index])
-
-    const getNextOrder = (fromId: string, toId: string) => {
-        const ids = links.map((it) => it.id)
-        const fromIndex = ids.indexOf(fromId)
-        const toIndex = ids.indexOf(toId)
-        if (fromIndex < 0 || toIndex < 0) return null
-        if (fromIndex === toIndex) return null
-
-        const next = [...ids]
-        next.splice(fromIndex, 1)
-        next.splice(toIndex, 0, fromId)
-        return next
-    }
+    const dragGroup = !!groupId && isAdmin && !isDockerGroup && !renaming
 
     return (
-        <div className={hasWidgets || groupKind === 'system' ? 'group widget-region' : 'group widget-host'}>
-            <div className="mb-3 flex items-center gap-2">
+        <div className={groupKind === 'system' ? 'group widget-region' : 'group widget-host'}
+            data-link-group={acceptsLinks ? groupId ?? '' : undefined}
+            aria-busy={acceptsLinks && linkDrag.saving || undefined}
+        >
+            <div data-group-handle draggable={dragGroup} className={`mb-3 flex items-center gap-2 ${dragGroup ? 'cursor-grab' : ''}`}>
                 {renaming ? (
                     <input
                         ref={renameInputRef}
@@ -129,7 +114,7 @@ function GroupBlockImpl({
                         {name}
                     </h2>
                 )}
-                {isAdmin ? (
+                {isAdmin && !isDockerGroup ? (
                     <>
                         <button
                             onClick={() => onAdd(groupId)}
@@ -139,7 +124,7 @@ function GroupBlockImpl({
                         >
                             +
                         </button>
-                        {groupId && onDeleteGroup && !isDockerGroup ? (
+                        {groupId && onDeleteGroup && groupKind !== 'system' ? (
                             <button
                                 onClick={() => {
                                     if (window.confirm(t('widgets:deleteGroupConfirm'))) {
@@ -155,28 +140,24 @@ function GroupBlockImpl({
                         ) : null}
                     </>
                 ) : null}
+                {preview && (
+                    <span role="status" className="truncate rounded-md bg-black/60 px-2 py-1 text-xs text-white">
+                        {t('widgets:linkSlot', { group: name, position: preview.index + 1 })}
+                    </span>
+                )}
             </div>
-            <div
-                ref={gridRef}
-                className="widget-grid"
-                data-widget-group={acceptsWidgets ? groupId : undefined}
-                data-expanded={groupId && expanded.includes(groupId) ? true : undefined}
-                aria-busy={saving || undefined}
-                data-dragging={preview ? true : undefined}
-            >
+            <div ref={gridRef} className="widget-grid">
                 {items.map((a, index) => {
                     const card = cards[index]
                     if (!card) return null
                     const { widget, cfg, size } = card
-                    const isDragging = widgetDrag.preview?.target.id === a.id
                     return (
                         <div
                             key={a.id}
                             data-widget-id={a.id}
                             data-widget={widget} data-size={size}
                             style={card.style}
-                            className={`dashboard-panel widget-card group/card relative flex flex-col overflow-hidden rounded-2xl text-sm ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-30' : ''}`}
-                            onPointerDown={isAdmin && acceptsWidgets ? onPointerDown : undefined}
+                            className="dashboard-panel widget-card group/card relative flex flex-col overflow-hidden rounded-2xl text-sm"
                             onDragStart={event => {
                                 event.stopPropagation()
                                 event.preventDefault()
@@ -208,8 +189,7 @@ function GroupBlockImpl({
                                     </button>
                                 </div>
                             ) : null}
-                            <div className="widget-title truncate font-medium" title={isAdmin ? t('widgets:moveWidget') : undefined}>
-                                {isAdmin && <GripVertical className="widget-grip" aria-hidden="true" />}
+                            <div className="widget-title truncate font-medium">
                                 {WIDGET_LABEL_KEYS[widget] ? t(WIDGET_LABEL_KEYS[widget] as never) : widget}
                             </div>
                             <div className="widget-body min-h-0 min-w-0 flex-1 overflow-auto scrollbar-thin">
@@ -250,72 +230,36 @@ function GroupBlockImpl({
                         </div>
                     )
                 })}
-                {preview && (
-                    <div className="widget-drop" style={preview.style} data-valid={preview.valid} role="status">
-                        <span>{preview.cross && <strong className="block truncate">{name}</strong>}{t(`widgets:${preview.label}`, preview.target)}</span>
-                    </div>
-                )}
             </div>
             {items.length === 0 && (
-                <div className="dashboard-panel rounded-2xl p-3 text-sm dashboard-secondary">{t('widgets:noItems')}</div>
+                <div className={`dashboard-panel rounded-2xl p-3 text-sm dashboard-secondary ${preview ? 'ring-2 ring-sky-200' : ''}`}>
+                    {t(preview ? 'widgets:dropLink' : 'widgets:noItems')}
+                </div>
             )}
             {links.length > 0 && (
                 <div className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 ${hasWidgets ? 'mt-3' : ''}`}>
                     {links.map(a => {
-                        // When being dragged, show a ghost placeholder
-                        const isDragging = draggingId === a.id
-                        const isDropTarget = dropTargetId === a.id && draggingId && draggingId !== a.id
-
+                        const movable = acceptsLinks && a.source !== 'docker'
+                        const isDragging = linkDrag.draggingId === a.id
                         return (
                             <div
                                 key={a.id}
-                                className={`group/card relative transition-all duration-200 ease-out ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-30' : ''}`}
-                                draggable={isAdmin}
-                                onDragStart={(e) => {
-                                    if (!isAdmin) return
-                                    draggingIdRef.current = a.id
-                                    e.dataTransfer.effectAllowed = 'move'
-                                    e.dataTransfer.setData('text/plain', a.id)
-                                    // Delay state update so browser can capture drag image first
-                                    setTimeout(() => {
-                                        setDraggingId(a.id)
-                                    }, 0)
-                                }}
-                                onDragEnd={() => {
-                                    draggingIdRef.current = null
-                                    setDraggingId(null)
-                                    setDropTargetId(null)
-                                }}
-                                onDragEnter={(e) => {
-                                    if (!isAdmin) return
-                                    const fromId = draggingIdRef.current
-                                    if (!fromId || fromId === a.id) return
+                                data-link-id={movable ? a.id : undefined}
+                                className={`group/card relative ${movable ? 'link-card select-none' : ''} ${isDragging ? 'opacity-30' : ''}`}
+                                onPointerDown={movable ? linkDrag.onPointerDown : undefined}
+                                onDragStart={e => {
+                                    e.stopPropagation()
                                     e.preventDefault()
-                                    setDropTargetId(a.id)
-                                }}
-                                onDragOver={(e) => {
-                                    if (!isAdmin) return
-                                    const fromId = draggingIdRef.current
-                                    if (!fromId || fromId === a.id) return
-                                    e.preventDefault()
-                                    e.dataTransfer.dropEffect = 'move'
-                                    if (dropTargetId !== a.id) {
-                                        setDropTargetId(a.id)
-                                    }
-                                }}
-                                onDrop={async (e) => {
-                                    if (!isAdmin) return
-                                    e.preventDefault()
-                                    const fromId = draggingIdRef.current || e.dataTransfer.getData('text/plain')
-                                    draggingIdRef.current = null
-                                    setDraggingId(null)
-                                    setDropTargetId(null)
-                                    if (!fromId || fromId === a.id) return
-                                    const next = getNextOrder(fromId, a.id)
-                                    if (!next) return
-                                    await onReorder(groupId, next)
                                 }}
                             >
+                                {(preview?.before === a.id || preview?.after === a.id) && (
+                                    <span className={`absolute inset-y-0 w-1 rounded-full bg-sky-200 ${preview.before === a.id ? '-left-2' : '-right-2'}`} />
+                                )}
+                                {movable && (
+                                    <span className="link-grip" title={t('widgets:moveLink')}>
+                                        <GripVertical className="h-5 w-4" aria-hidden="true" />
+                                    </span>
+                                )}
                                 {isAdmin && a.source !== 'docker' ? (
                                     <div className="absolute right-2 top-2 z-10 flex gap-1 opacity-0 transition-opacity group-hover/card:opacity-100">
                                         <button
@@ -350,7 +294,7 @@ function GroupBlockImpl({
                                     target="_blank"
                                     rel="noreferrer"
                                     draggable={false}
-                                    className={`dashboard-panel group block rounded-2xl p-3 transition-all duration-200 ease-out hover:bg-black/35 hover:shadow-lg hover:shadow-black/10 ${isDropTarget ? 'ring-2 ring-white/30 scale-[1.02]' : ''}`}
+                                    className="dashboard-panel group block rounded-2xl p-3 transition-all duration-200 ease-out hover:bg-black/35 hover:shadow-lg hover:shadow-black/10"
                                 >
                                     <div className="flex items-center gap-3">
                                         <div className="relative">

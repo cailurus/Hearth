@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { tzDeltaMeta } from '../src/utils/worldClock.ts'
 import { layouts, widgetSizeFor, widgetSizes } from '../src/widgets/layout.ts'
-import { dropTarget, widgetRect } from '../src/widgets/grid.ts'
+import { fits, overlaps, widgetRect } from '../src/widgets/grid.ts'
 import { weatherCodeLabel } from '../src/utils/weather.ts'
 import { getNearestSolarTerm } from '../src/utils/solarTerms.ts'
 import { getWidgetStatus } from '../src/utils/widgetStatus.ts'
@@ -61,17 +61,11 @@ const tiles = [
     widgetRect('notes', 'small', { row: 1, col: 6 }),
     widgetRect('rss', 'wide', { row: 4, col: 2 }),
 ]
-const drop = (index, row, col) => dropTarget(tiles, { ...tiles[index], row, col }, 6, 6)
-assert.equal(drop(2, 1, 1).label, 'gridCell')
-assert.equal(drop(3, 5, 5).label, 'gridCell')
-assert.equal(drop(0, 1, 1).label, 'gridCell', 'Moving over part of the source is valid')
-assert.deepEqual(drop(0, 2, 4), { label: 'swapWidgets', swap: 'clocks' })
-assert.equal(dropTarget(tiles, { ...tiles[0], row: 2, col: 4 }, 6, 6, false).label, 'gridOccupied', 'Cross-group drops cannot swap')
-assert.equal(drop(3, 2, 3).label, 'gridOccupied')
-assert.equal(drop(0, 3, 3).label, 'gridOccupied')
-assert.equal(drop(0, 1, 6).label, 'gridOutside')
-assert.equal(drop(1, 6, 1).label, 'gridOutside')
-assert.equal(drop(2, 0, 1).label, 'gridOutside')
+assert(fits(tiles[0], 4))
+assert(!fits(tiles[0], 2), 'Reject a two-cell card beyond the right edge')
+assert(!fits({ ...tiles[1], row: 1000 }, 6), 'Tall cards must fit completely')
+assert(!overlaps(tiles[0], tiles[1]))
+assert(overlaps(tiles[0], { ...tiles[2], row: 2, col: 3 }), 'Reserve the whole 2×2 footprint')
 const winter = Date.UTC(2027, 0, 1, 0, 0)
 assert.equal(tzDeltaMeta(winter, 'UTC', 'Asia/Kathmandu').time, '05:45')
 assert.equal(tzDeltaMeta(winter, 'Asia/Shanghai', 'America/New_York').time, '19:00')

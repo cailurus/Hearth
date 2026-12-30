@@ -72,9 +72,8 @@ export function useGroupDragSort({
             list.sort((x, y) => {
                 const d1 = (x.sortOrder ?? 0) - (y.sortOrder ?? 0)
                 if (d1 !== 0) return d1
-                const d2 = (x.createdAt ?? 0) - (y.createdAt ?? 0)
-                if (d2 !== 0) return d2
-                return String(x.id).localeCompare(String(y.id))
+                // Keep the server's ID tie-breaker for move snapshots.
+                return (x.createdAt ?? 0) - (y.createdAt ?? 0)
             })
         }
         return m
@@ -151,6 +150,7 @@ export function useGroupDragSort({
 
     const getDragHandlers = useCallback((id: string): DragHandlers => ({
         onDragStart: (e: DragEvent) => {
+            if (!isAdmin || (e.target !== e.currentTarget && !(e.target as Element).hasAttribute('data-group-handle'))) return
             draggingGroupIdRef.current = id
             e.dataTransfer.setData('text/plain', id)
             setTimeout(() => setDraggingGroupId(id), 0)
@@ -163,11 +163,12 @@ export function useGroupDragSort({
         onDragOver: (e: DragEvent) => e.preventDefault(),
         onDragEnter: (e: DragEvent) => {
             e.preventDefault()
+            if (!draggingGroupIdRef.current) return
             setDropTargetGroupId((prev) => prev !== id ? id : prev)
         },
         onDrop: async (e: DragEvent) => {
             e.preventDefault()
-            const fromId = draggingGroupIdRef.current || e.dataTransfer.getData('text/plain')
+            const fromId = draggingGroupIdRef.current
             draggingGroupIdRef.current = null
             setDraggingGroupId(null)
             setDropTargetGroupId(null)
@@ -175,7 +176,7 @@ export function useGroupDragSort({
             const next = getNextGroupOrder(fromId, id)
             if (next) await reorderGroupsWithTitle(next)
         },
-    }), [getNextGroupOrder, reorderGroupsWithTitle])
+    }), [isAdmin, getNextGroupOrder, reorderGroupsWithTitle])
 
     return {
         sortedGroups,

@@ -89,12 +89,21 @@ func (s *Store) UpdateGroup(id, name string) error {
 	return nil
 }
 
+var ErrSystemGroup = errors.New("cannot delete the system group")
+
 func (s *Store) DeleteGroup(id string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	var system bool
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM groups WHERE id=? AND kind='system')`, id).Scan(&system); err != nil {
+		return err
+	}
+	if system {
+		return ErrSystemGroup
+	}
 	if _, err := tx.Exec(`DELETE FROM apps WHERE group_id = ?`, id); err != nil {
 		return err
 	}

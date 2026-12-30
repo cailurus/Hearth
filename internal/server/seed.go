@@ -28,7 +28,7 @@ func (s *Server) ensureDefaultSystemTools() error {
 	}
 	var gid string
 	for _, g := range gs {
-		if g.Kind == "system" || g.Name == "系统组件" || g.Name == "System Tools" || g.Name == "System Widgets" {
+		if g.Kind == "system" {
 			gid = g.ID
 			break
 		}

@@ -119,6 +119,10 @@ func (s *Server) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.DeleteGroup(id); err != nil {
+		if errors.Is(err, store.ErrSystemGroup) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		slog.Error("failed to delete group", "error", err, "id", id)
 		writeError(w, http.StatusInternalServerError, "failed to delete group")
 		return
@@ -171,35 +175,9 @@ func (s *Server) handleCreateApp(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name and url required")
 		return
 	}
-	isWidget := strings.HasPrefix(req.URL, "widget:")
-	if req.GroupID == nil {
-		if isWidget {
-			writeError(w, http.StatusBadRequest, "widgets must be in system group")
-			return
-		}
-	} else {
-		kind, ok, err := s.store.GroupKindByID(*req.GroupID)
-		if err != nil {
-			slog.Error("failed to get group kind", "error", err, "groupId", *req.GroupID)
-			writeError(w, http.StatusInternalServerError, "failed to validate group")
-			return
-		}
-		if !ok {
-			writeError(w, http.StatusBadRequest, "invalid group")
-			return
-		}
-		if kind == GroupKindSystem && !isWidget {
-			writeError(w, http.StatusBadRequest, "system group only allows widgets")
-			return
-		}
-		if kind != GroupKindSystem && isWidget {
-			writeError(w, http.StatusBadRequest, "app group does not allow widgets")
-			return
-		}
-	}
 	app, err := s.store.CreateApp(req.GroupID, req.Name, req.Description, req.URL, req.IconPath, req.IconSource)
 	if err != nil {
-		if errors.Is(err, store.ErrRetiredWidget) {
+		if errors.Is(err, store.ErrRetiredWidget) || errors.Is(err, store.ErrInvalidGroup) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -226,32 +204,6 @@ func (s *Server) handleUpdateApp(w http.ResponseWriter, r *http.Request) {
 	if req.Name == "" || req.URL == "" {
 		writeError(w, http.StatusBadRequest, "name and url required")
 		return
-	}
-	isWidget := strings.HasPrefix(req.URL, "widget:")
-	if req.GroupID == nil {
-		if isWidget {
-			writeError(w, http.StatusBadRequest, "widgets need a system or app group")
-			return
-		}
-	} else {
-		kind, ok, err := s.store.GroupKindByID(*req.GroupID)
-		if err != nil {
-			slog.Error("failed to get group kind", "error", err, "groupId", *req.GroupID)
-			writeError(w, http.StatusInternalServerError, "failed to validate group")
-			return
-		}
-		if !ok {
-			writeError(w, http.StatusBadRequest, "invalid group")
-			return
-		}
-		if kind == GroupKindSystem && !isWidget {
-			writeError(w, http.StatusBadRequest, "system group only allows widgets")
-			return
-		}
-		if kind != GroupKindSystem && kind != GroupKindApp && isWidget {
-			writeError(w, http.StatusBadRequest, "bookmark group does not allow widgets")
-			return
-		}
 	}
 	if err := s.store.UpdateApp(id, req.GroupID, req.Name, req.Description, req.URL, req.IconPath, req.IconSource); err != nil {
 		if errors.Is(err, store.ErrLayoutChanged) {
@@ -285,21 +237,21 @@ func (s *Server) handleDeleteApp(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func (s *Server) handleWidgetLayout(w http.ResponseWriter, r *http.Request) {
-	var layout store.WidgetLayout
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&layout); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
+func (s *Server) handleMoveLink(w http.ResponseWriter, r *http.Request) {
+	var move store.LinkMove
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&move); err != nil || move.ID == "" || move.From == "" || move.To == "" {
+		writeError(w, http.StatusBadRequest, "invalid link move")
 		return
 	}
-	err := s.store.SaveWidgetLayout(layout)
+	err := s.store.MoveLink(move)
 	switch {
-	case errors.Is(err, store.ErrInvalidLayout):
+	case errors.Is(err, store.ErrInvalidGroup):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, store.ErrLayoutChanged):
 		writeError(w, http.StatusConflict, err.Error())
 	case err != nil:
-		slog.Error("failed to save widget layout", "error", err)
-		writeError(w, http.StatusInternalServerError, "failed to save widget layout")
+		slog.Error("failed to move link", "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to move link")
 	default:
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
@@ -320,6 +272,10 @@ func (s *Server) handleReorderApps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.ReorderApps(req.GroupID, req.IDs); err != nil {
+		if errors.Is(err, store.ErrInvalidGroup) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		slog.Error("failed to reorder apps", "error", err)
 		writeError(w, http.StatusInternalServerError, "failed to reorder apps")
 		return
@@ -362,6 +318,9 @@ func mergeAppsWithDocker(manual []store.AppItem, labelApps []docker.LabelApp, gr
 	// Index user groups by lowercased name for case-insensitive lookup.
 	groupIDByName := make(map[string]string, len(groups))
 	for _, g := range groups {
+		if g.Kind == GroupKindSystem {
+			continue
+		}
 		groupIDByName[strings.ToLower(g.Name)] = g.ID
 	}
 
@@ -428,6 +387,9 @@ func mergeGroupsWithDocker(manual []store.Group, labelApps []docker.LabelApp) []
 	}
 	groupIDByName := make(map[string]bool, len(manual))
 	for _, g := range manual {
+		if g.Kind == GroupKindSystem {
+			continue
+		}
 		groupIDByName[strings.ToLower(g.Name)] = true
 	}
 	needVirtual := false

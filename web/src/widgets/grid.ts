@@ -20,14 +20,3 @@ export function fits(rect: GridRect, columns: number, rows = 1000) {
     return Number.isInteger(rect.col) && Number.isInteger(rect.row) && rect.col > 0 && rect.row > 0 &&
         rect.col + rect.width - 1 <= columns && rect.row + rect.height - 1 <= rows
 }
-
-export function dropTarget(cards: GridRect[], target: GridRect, columns: number, rows: number, allowSwap = true) {
-    if (!fits(target, columns, rows)) return { label: 'gridOutside' } as const
-    const other = cards.find(card => card.id !== target.id && overlaps(card, target))
-    if (!other) return { label: 'gridCell' } as const
-    if (allowSwap && other.id && target.row === other.row && target.col === other.col &&
-        target.width === other.width && target.height === other.height) {
-        return { label: 'swapWidgets', swap: other.id } as const
-    }
-    return { label: 'gridOccupied' } as const
-}

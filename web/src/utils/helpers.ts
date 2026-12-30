@@ -130,12 +130,7 @@ export function isWidgetItem(url: string): boolean {
  * 判断是否为系统组
  */
 export function isSystemGroup(kind: string, name: string): boolean {
-    return (
-        kind === 'system' ||
-        name === '系统组件' ||
-        name === 'System Tools' ||
-        name === 'System Widgets'
-    )
+    return kind === 'system' || (!kind && ['系统组件', 'System Tools', 'System Widgets'].includes(name))
 }
 
 /**
