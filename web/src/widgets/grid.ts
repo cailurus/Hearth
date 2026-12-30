@@ -21,11 +21,11 @@ export function fits(rect: GridRect, columns: number, rows = 1000) {
         rect.col + rect.width - 1 <= columns && rect.row + rect.height - 1 <= rows
 }
 
-export function dropTarget(cards: GridRect[], target: GridRect, columns: number, rows: number) {
+export function dropTarget(cards: GridRect[], target: GridRect, columns: number, rows: number, allowSwap = true) {
     if (!fits(target, columns, rows)) return { label: 'gridOutside' } as const
     const other = cards.find(card => card.id !== target.id && overlaps(card, target))
     if (!other) return { label: 'gridCell' } as const
-    if (other.id && target.row === other.row && target.col === other.col &&
+    if (allowSwap && other.id && target.row === other.row && target.col === other.col &&
         target.width === other.width && target.height === other.height) {
         return { label: 'swapWidgets', swap: other.id } as const
     }

@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -53,11 +54,18 @@ func (s *Store) UpdateApp(id string, groupID *string, name string, description *
 	if isRetiredWidgetURL(url) {
 		return ErrRetiredWidget
 	}
-	res, err := s.db.Exec(`UPDATE apps SET group_id = ?, name = ?, description = ?, url = ?, icon_path = ?, icon_source = ? WHERE id = ?`, groupID, name, description, url, iconPath, iconSource, id)
+	// Only the layout transaction moves widgets. A delayed editor save
+	// from another tab must not silently move one back.
+	isWidget := strings.HasPrefix(url, "widget:")
+	res, err := s.db.Exec(`UPDATE apps SET group_id = ?, name = ?, description = ?, url = ?, icon_path = ?, icon_source = ?
+        WHERE id = ? AND (NOT ? OR (group_id IS ? AND url GLOB 'widget:*'))`, groupID, name, description, url, iconPath, iconSource, id, isWidget, groupID)
 	if err != nil {
 		return err
 	}
 	n, _ := res.RowsAffected()
+	if n == 0 && isWidget {
+		return ErrLayoutChanged
+	}
 	if n == 0 {
 		return errors.New("not found")
 	}

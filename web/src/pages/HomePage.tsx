@@ -6,6 +6,7 @@ import { Cog, Search } from 'lucide-react'
 import type { Group, IconResolve, QuoteResponse } from '../types'
 import { apiGet } from '../api'
 import { useNow, useWidgets, useVideoBackground, useDialogState, useBackgroundRefresh, useSettingsDraft, useDashboard, useVpnMode } from '../hooks'
+import { useWidgetDrag } from '../hooks/useWidgetGrid'
 import { useWidgetEditor } from '../hooks/useWidgetEditor'
 import { useGroupDragSort } from '../hooks/useGroupDragSort'
 import { UserIcon } from '../components/ui/UserIcon'
@@ -54,7 +55,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
 
     const { dialogs, openDialog, closeDialog, closeAll, openContextMenu, contextMenuPos, openAddItem, addItemGroupId, addItemGroupKind } = useDialogState(initialDialog === 'login')
 
-    const { t: tr } = useTranslation(['home', 'common'])
+    const { t: tr } = useTranslation(['home', 'common', 'widgets'])
     const isAdmin = !!me?.admin
     const wasAdmin = useRef(false)
     useEffect(() => {
@@ -80,6 +81,8 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
         closeEditDialog: () => closeDialog('edit'),
         editDialogOpen: dialogs.edit,
     })
+
+    const widgetDrag = useWidgetDrag(apps, isAdmin, reload)
 
     // ── Group drag-and-drop + sorting ──────────────────────────────
     const { sortedGroups, hasSystemGroup, hasUngrouped, groupItems, draggingGroupId, dropTargetGroupId, getDragHandlers, reorderItems } = useGroupDragSort({
@@ -510,7 +513,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                                     <GroupBlock
                                         key="__ungrouped__"
                                         groupId={null}
-                                        reload={reload}
+                                        widgetDrag={widgetDrag}
                                         name={tr('common:ungrouped')}
                                         groupKind={'app'}
                                         items={groupItems(null)}
@@ -558,7 +561,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                                 <div key={g.id} draggable={isAdmin} {...getDragHandlers(g.id)} className={dragWrapClass}>
                                     <GroupBlock
                                         groupId={g.id}
-                                        reload={reload}
+                                        widgetDrag={widgetDrag}
                                         name={displayGroupName(g.name, lang)}
                                         groupKind={g.kind || 'app'}
                                         items={groupItems(g.id)}
@@ -579,6 +582,12 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                     })()}
                 </div>
             </main>
+
+            {widgetDrag.failed && isAdmin && (
+                <div role="alert" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-xl bg-black/80 px-4 py-2 text-sm text-white">
+                    {tr('widgets:gridSaveFailed')}
+                </div>
+            )}
 
             {/* Footer */}
             <footer className="py-6 text-center text-xs text-white/40">

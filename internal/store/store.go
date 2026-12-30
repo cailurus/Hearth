@@ -209,10 +209,7 @@ func ensureSystemGroup(tx *sql.Tx) error {
 		return err
 	}
 
-	// Legacy compatibility:
-	// - Ensure there is exactly one system group.
-	// - Move any widget apps (url starts with `widget:`) into the system group.
-	//   This prevents mixed app/widget layouts (especially in ungrouped) from "jumping".
+	// Keep one system group for adding widgets and recovering orphaned cards.
 	{
 		var systemID string
 		err := tx.QueryRow(`SELECT id FROM groups WHERE kind = 'system' ORDER BY sort_order ASC, created_at ASC LIMIT 1`).Scan(&systemID)
@@ -240,19 +237,20 @@ func ensureSystemGroup(tx *sql.Tx) error {
 			systemID = id
 		}
 
-		// If multiple system groups exist (e.g., via import), keep the first and downgrade the rest.
-		if _, err := tx.Exec(`UPDATE groups SET kind = 'app' WHERE kind = 'system' AND id != ?`, systemID); err != nil {
-			return err
-		}
-
-		// Move all widget apps into the system group.
+		// Preserve explicit placements in application groups on restart and restore.
 		if _, err := tx.Exec(
 			`UPDATE apps
 			 SET group_id = ?
 			 WHERE url LIKE 'widget:%'
-			   AND (group_id IS NULL OR group_id IN (SELECT id FROM groups WHERE kind != 'system'))`,
-			systemID,
+			   AND group_id IS NOT ?
+			   AND NOT EXISTS (SELECT 1 FROM groups WHERE id = apps.group_id AND kind IN ('app', ''))`,
+			systemID, systemID,
 		); err != nil {
+			return err
+		}
+
+		// If multiple system groups exist (e.g., via import), keep the first and downgrade the rest.
+		if _, err := tx.Exec(`UPDATE groups SET kind = 'app' WHERE kind = 'system' AND id != ?`, systemID); err != nil {
 			return err
 		}
 	}

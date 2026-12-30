@@ -5,7 +5,7 @@
     "groupName": "分组名称",
     "appGroup": "App 组件",
     "systemGroup": "系统组件",
-    "systemGroupHint": "系统组件只能有一个；系统组只能添加内置组件，App 组只能添加 App 链接。",
+    "systemGroupHint": "系统组件分组只能有一个。在这里添加小组件后，可以把它们拖到任意应用分组，与应用链接一起显示。",
     "createFailed": "创建失败",
     "itemSettings": "组件设置",
     "bookmarkGroup": "书签组",

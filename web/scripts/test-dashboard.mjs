@@ -30,7 +30,11 @@ async function exerciseDashboard() {
     }
     show(true)
     localStorage.setItem('hearth_onboarded_v1', '1')
-    const groups = [{ id: 'sys', name: 'System Widgets', kind: 'system', sortOrder: 1 }, { id: 'links', name: 'Links', kind: 'app', sortOrder: 2 }]
+    const groups = [
+        { id: 'sys', name: 'System Widgets', kind: 'system', sortOrder: 1 },
+        { id: 'links', name: 'Links', kind: 'app', sortOrder: 2 },
+        { id: 'empty', name: 'Empty', kind: 'app', sortOrder: 3 },
+    ]
     const apps = [
         { id: 'metrics', groupId: 'sys', name: 'Metrics', url: 'widget:metrics' },
         { id: 'notes', groupId: 'sys', name: 'Notes', url: 'widget:notes' },
@@ -57,6 +61,7 @@ async function exerciseDashboard() {
     let metricsCalls = 0
     let backgroundCalls = 0
     let layoutWrites = 0
+    let resumeTransfer
     const iconRequests = []
     let savedMetrics
     let rssCalls = 0
@@ -103,10 +108,17 @@ async function exerciseDashboard() {
                 }
                 return json(tag ? [...apps, { ...apps[3], id: 'docker:abc', name: 'Label app', source: 'docker' }] : apps)
             case '/api/widgets/layout': {
-                const { groupId, columns, positions } = JSON.parse(options.body)
-                check(options.method === 'PUT' && groupId === 'sys', 'Wrong layout request')
-                for (const [id, position] of Object.entries(positions)) {
+                const { groupId, columns, positions, move } = JSON.parse(options.body)
+                check(options.method === 'PUT' && groups.some(group => group.id === groupId), 'Wrong layout request')
+                if (move) {
+                    const item = apps.find(app => app.id === move.id)
+                    check(item.groupId === move.fromGroupId && positions[item.id], 'Wrong move source or destination')
+                    if (move.fromGroupId === 'sys') await new Promise(resolve => { resumeTransfer = resolve })
+                    item.groupId = groupId
+                }
+                for (const [id, position] of Object.entries({ ...positions, ...move?.sourcePositions })) {
                     const app = apps.find(a => a.id === id)
+                    check(app.url.startsWith('widget:') && app.groupId === (positions[id] ? groupId : move.fromGroupId), 'Moved an unrelated item')
                     app.widgetPositions ??= {}
                     app.widgetPositions[columns] = position
                 }
@@ -307,6 +319,8 @@ async function exerciseDashboard() {
     pointer('pointerdown', box.left + 20, box.top + 20)
     await new Promise(requestAnimationFrame)
     const targetY = grid.getBoundingClientRect().bottom + 32
+    pointer('pointermove', box.left + 20, targetY - 40)
+    await wait(() => grid.dataset.expanded, 'Last row did not open more space')
     pointer('pointermove', box.left + 20, targetY)
     await wait(() => find('.widget-drop[data-valid=true]'), 'Missing drop preview on new row')
     pointer('pointerup', box.left + 20, targetY)
@@ -322,7 +336,36 @@ async function exerciseDashboard() {
         cells()
     }
     check(JSON.stringify(cells()) === JSON.stringify(placed) && layoutWrites === 1, 'Resize overwrote the desktop layout')
-    region.style.width = ''
+    // Use one pointer sequence for each transfer. The source can become
+    // empty, and a link-only destination must retain its clickable row.
+    const regions = [...document.querySelectorAll('[data-widget-group]')].map(el => el.parentElement)
+    for (const host of regions) host.style.width = region.style.width
+    for (const id of ['links', 'empty', 'links', 'sys']) {
+        const item = card('notes')
+        const target = find(`[data-widget-group="${id}"]`)
+        const from = item.getBoundingClientRect()
+        const to = target.getBoundingClientRect()
+        const point = (type, rect) => item.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, cancelable: true, pointerType: 'mouse', isPrimary: true, pointerId: 1,
+            clientX: rect.left + 20, clientY: rect.top + 20,
+        }))
+        item.setPointerCapture = () => {}
+        point('pointerdown', from)
+        await new Promise(requestAnimationFrame)
+        point('pointermove', to)
+        await wait(() => target.querySelector('.widget-drop[data-valid=true]'), 'Missing cross-group preview in ' + id)
+        point('pointerup', to)
+        if (grid.contains(item)) {
+            await wait(() => resumeTransfer && grid.hasAttribute('aria-busy'), 'Missing pending transfer')
+            check(!point('pointerdown', from), 'A second drag could reorder the entire source group')
+            point('pointerup', to)
+            resumeTransfer()
+        }
+        await wait(() => target.contains(card('notes')) && !target.hasAttribute('aria-busy'), 'Widget transfer failed')
+        check(document.querySelectorAll('[data-widget-id=notes]').length === 1 && appName.isConnected, 'Lost link or duplicated widget')
+    }
+    check(layoutWrites === 5, 'Each drag should save exactly once')
+    for (const host of regions) host.style.width = ''
 
     // Reopen before Modal finishes its exit animation. Cancelled drafts must be discarded.
     const checkReopen = async (trigger, selector, initial) => {
