@@ -1,6 +1,5 @@
-/* Two, four or six square cells per row. Two half tracks let legacy app links
-   share a group without reserving an entire widget's height for each link. */
-.widget-region { container: region / inline-size; }
+/* Every application group has a widget landing area, including empty groups. */
+.widget-region, .widget-host { container: region / inline-size; }
 .widget-grid {
     position: relative;
     --columns: 2;
@@ -8,7 +7,7 @@
     --cell: calc((var(--grid-width, 100cqw) + var(--gap)) / var(--columns) - var(--gap));
     display: grid;
     grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-    grid-auto-rows: calc((var(--cell) - var(--gap)) / 2);
+    grid-auto-rows: var(--cell);
     gap: var(--gap);
 }
 @container region (min-width: 600px) {
@@ -19,11 +18,11 @@
 }
 /* Cap the last single-column layout before two square cards fit side by side. */
 @container region (width < 600px) {
-    .widget-region > * { --grid-width: min(444px, 100cqw); width: var(--grid-width); margin-inline: auto; }
+    .widget-grid, .widget-region > div:first-child { --grid-width: min(444px, 100cqw); width: var(--grid-width); margin-inline: auto; }
 }
-.widget-grid[data-dragging] {
+.widget-grid[data-expanded], .widget-grid[data-dragging] {
     --step: calc(var(--cell) + var(--gap));
-    padding-bottom: calc(2 * var(--step));
+    outline: 1px solid rgb(255 255 255 / 35%);
     cursor: grabbing;
     user-select: none;
     background-image: linear-gradient(to right, #ffffff40 1px, transparent 1px),
@@ -31,18 +30,22 @@
     background-size: var(--step) var(--step);
     background-position: calc(var(--gap) / -2) calc(var(--gap) / -2);
 }
+.widget-grid[data-expanded] { padding-bottom: calc(2 * var(--step)); }
 .widget-drop {
     position: absolute;
     z-index: 20;
     pointer-events: none;
     display: grid;
-    place-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: start center;
+    padding: 12px 4px;
     border: 2px dashed white;
     border-radius: 16px;
     background: rgb(186 230 253 / 30%);
 }
 .widget-drop[data-valid="false"] { border-color: #fda4af; background: rgb(159 18 57 / 36%); }
 .widget-drop span {
+    max-width: 100%;
     padding: 5px 9px;
     border-radius: 8px;
     background: rgb(0 0 0 / 70%);
@@ -56,16 +59,12 @@
 }
 .widget-card {
     container: card / size;
-    grid-row: span 2;
     min-width: 0;
     min-height: 0;
     padding: clamp(12px, calc(var(--cell) * 0.07), 18px);
 }
 .widget-card[data-size="wide"], .widget-card[data-size="large"] { grid-column: span 2; }
-.widget-card[data-size="large"] { grid-row: span 4; }
-.widget-grid > :not(.widget-card) { min-width: 0; }
-.widget-grid > :not(.widget-card) > a { height: 100%; display: grid; align-content: center; overflow: hidden; }
-.widget-grid > :not(.widget-card) > a > div { min-width: 0; }
+.widget-card[data-size="large"] { grid-row: span 2; }
 .widget-card :focus-visible { outline: 2px solid white; outline-offset: -2px; border-radius: 5px; }
 .widget-title {
     flex: none;

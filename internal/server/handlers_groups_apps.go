@@ -230,7 +230,7 @@ func (s *Server) handleUpdateApp(w http.ResponseWriter, r *http.Request) {
 	isWidget := strings.HasPrefix(req.URL, "widget:")
 	if req.GroupID == nil {
 		if isWidget {
-			writeError(w, http.StatusBadRequest, "widgets must be in system group")
+			writeError(w, http.StatusBadRequest, "widgets need a system or app group")
 			return
 		}
 	} else {
@@ -248,12 +248,16 @@ func (s *Server) handleUpdateApp(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "system group only allows widgets")
 			return
 		}
-		if kind != GroupKindSystem && isWidget {
-			writeError(w, http.StatusBadRequest, "app group does not allow widgets")
+		if kind != GroupKindSystem && kind != GroupKindApp && isWidget {
+			writeError(w, http.StatusBadRequest, "bookmark group does not allow widgets")
 			return
 		}
 	}
 	if err := s.store.UpdateApp(id, req.GroupID, req.Name, req.Description, req.URL, req.IconPath, req.IconSource); err != nil {
+		if errors.Is(err, store.ErrLayoutChanged) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if errors.Is(err, store.ErrRetiredWidget) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return

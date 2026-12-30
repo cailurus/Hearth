@@ -5,7 +5,7 @@
     "groupName": "Group name",
     "appGroup": "App group",
     "systemGroup": "System group",
-    "systemGroupHint": "Only one system group; system groups only allow widgets, app groups only allow app links.",
+    "systemGroupHint": "Add widgets in the single system group. You can drag them to any app group alongside your links.",
     "createFailed": "Failed to create",
     "itemSettings": "Item Settings",
     "bookmarkGroup": "Bookmark group",

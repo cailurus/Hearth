@@ -28,7 +28,9 @@ To reset a forgotten password, replace `NEW_PASSWORD` in `docker compose exec he
 
 Sign in to add services and drag groups or cards into place. Press `Ctrl+K` or `⌘K` to search.
 
-Drag a widget to an empty cell or a new row in its group to leave gaps. Line up two cards of the same size to swap them. A red preview means the card won’t fit. Press `Esc` to cancel. On touchscreens, drag the title and swipe the content to scroll. Hearth saves the two-, four- and six-column layouts separately. Each starts in the existing order.
+Drag a widget to an empty cell in its own group or another application group, including an empty one. You can drag it back to System Widgets. Pause over a group to open new rows above its links. The preview shows the destination and cell. Red means the card won’t fit. Within a group, line up two cards of the same size to swap them. Press `Esc` to cancel. On touchscreens, drag the title and swipe the content to scroll. Hearth saves the two-, four- and six-column layouts separately. A widget moved to another group starts in automatic order at other widths.
+
+[Touchscreen example of moving Docker from Work to the second cell in Leisure](widget-transfer.webp)
 
 Choose a size (rows × columns) when adding a widget. For widgets with two sizes, use the gear button to switch later.
 
