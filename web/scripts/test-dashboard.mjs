@@ -36,7 +36,7 @@ async function exerciseDashboard() {
         { id: 'empty', name: 'Empty', kind: 'app', sortOrder: 3 },
     ]
     const apps = [
-        { id: 'metrics', groupId: 'sys', name: 'Metrics', url: 'widget:metrics' },
+        { id: 'metrics', groupId: 'sys', name: 'Metrics', url: 'widget:metrics', widgetPositions: { 6: { row: 3, col: 4 } } },
         { id: 'notes', groupId: 'sys', name: 'Notes', url: 'widget:notes' },
         { id: 'legacy', groupId: 'sys', name: 'Weather', url: 'widget:weather?city=Paris#forecast', description: '{"size":"small"}' },
         { id: 'app', groupId: 'links', name: 'Test link', url: location.origin, iconPath: 'lucide:Server' },
@@ -61,6 +61,7 @@ async function exerciseDashboard() {
     let metricsCalls = 0
     let backgroundCalls = 0
     let layoutWrites = 0
+    const moves = []
     let resumeTransfer
     const iconRequests = []
     let savedMetrics
@@ -107,22 +108,17 @@ async function exerciseDashboard() {
                     return json({ error: 'temporary failure' }, 503)
                 }
                 return json(tag ? [...apps, { ...apps[3], id: 'docker:abc', name: 'Label app', source: 'docker' }] : apps)
-            case '/api/widgets/layout': {
-                const { groupId, columns, positions, move } = JSON.parse(options.body)
-                check(options.method === 'PUT' && groups.some(group => group.id === groupId), 'Wrong layout request')
-                if (move) {
-                    const item = apps.find(app => app.id === move.id)
-                    check(item.groupId === move.fromGroupId && positions[item.id], 'Wrong move source or destination')
-                    if (move.fromGroupId === 'sys') await new Promise(resolve => { resumeTransfer = resolve })
-                    item.groupId = groupId
-                }
-                for (const [id, position] of Object.entries({ ...positions, ...move?.sourcePositions })) {
-                    const app = apps.find(a => a.id === id)
-                    check(app.url.startsWith('widget:') && app.groupId === (positions[id] ? groupId : move.fromGroupId), 'Moved an unrelated item')
-                    app.widgetPositions ??= {}
-                    app.widgetPositions[columns] = position
-                }
+            case '/api/groups/reorder':
+            case '/api/widgets/layout':
                 layoutWrites++
+                return json({ ok: true })
+            case '/api/apps/move': {
+                const move = JSON.parse(options.body)
+                moves.push(move)
+                if (move.from === 'links') await new Promise(resolve => { resumeTransfer = resolve })
+                const item = apps.find(app => app.id === move.id)
+                item.groupId = move.to
+                item.sortOrder = move.index + 1
                 return json({ ok: true })
             }
             case '/api/apps/status':
@@ -277,8 +273,7 @@ async function exerciseDashboard() {
     check(clockBody.scrollHeight <= clockBody.clientHeight + 1 && clockBody.scrollWidth <= clockBody.clientWidth + 1,
         'World clock should fit without scrolling')
 
-    // The browser determines the original positions of legacy cards. Pin
-    // every sibling on the first drop, including when the first cell empties.
+    // Saved anchors and automatic siblings survive changes in width.
     const region = find('.widget-region')
     const grid = find('.widget-grid')
     const resize = async width => {
@@ -311,61 +306,48 @@ async function exerciseDashboard() {
     await resize(960)
     const initial = cells()
     const metrics = card('metrics')
-    const pointer = (type, x, y) => metrics.dispatchEvent(new PointerEvent(type, {
-        bubbles: true, pointerType: 'mouse', isPrimary: true, pointerId: 1, clientX: x, clientY: y,
-    }))
-    const box = metrics.getBoundingClientRect()
-    metrics.setPointerCapture = () => {} // synthetic pointers lack a native capture target
-    pointer('pointerdown', box.left + 20, box.top + 20)
-    await new Promise(requestAnimationFrame)
-    const targetY = grid.getBoundingClientRect().bottom + 32
-    pointer('pointermove', box.left + 20, targetY - 40)
-    await wait(() => grid.dataset.expanded, 'Last row did not open more space')
-    pointer('pointermove', box.left + 20, targetY)
-    await wait(() => find('.widget-drop[data-valid=true]'), 'Missing drop preview on new row')
-    pointer('pointerup', box.left + 20, targetY)
-    delete metrics.setPointerCapture
-    await wait(() => metrics.style.gridRow && !grid.hasAttribute('aria-busy'), 'Layout was not reloaded')
-    const placed = cells()
-    check(placed.metrics[0] > initial.metrics[0], 'First widget did not move')
-    for (const id in initial) {
-        if (id !== 'metrics') check(String(initial[id]) === String(placed[id]), 'A sibling moved')
-    }
+    check(metrics.style.gridRow === '3 / span 2' && metrics.style.gridColumn === '4 / span 2', 'Lost the saved desktop position')
+    check(!metrics.closest('[draggable=true]') && !region.hasAttribute('data-link-group') &&
+        !find('.widget-region [aria-label="delete group"]'), 'System widgets must stay in their group')
     for (const width of [740, 358, 960]) {
         await resize(width)
         cells()
     }
-    check(JSON.stringify(cells()) === JSON.stringify(placed) && layoutWrites === 1, 'Resize overwrote the desktop layout')
-    // Use one pointer sequence for each transfer. The source can become
-    // empty, and a link-only destination must retain its clickable row.
-    const regions = [...document.querySelectorAll('[data-widget-group]')].map(el => el.parentElement)
-    for (const host of regions) host.style.width = region.style.width
-    for (const id of ['links', 'empty', 'links', 'sys']) {
-        const item = card('notes')
-        const target = find(`[data-widget-group="${id}"]`)
+    check(JSON.stringify(cells()) === JSON.stringify(initial), 'Resize changed the desktop layout')
+    region.style.width = ''
+    const pointer = (el, type, point) => el.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerType: 'mouse', isPrimary: true, pointerId: 1,
+        clientX: point.left + 12, clientY: point.top + 15,
+    }))
+    const dragItem = async (item, target, valid) => {
+        target.scrollIntoView({ block: 'center' })
         const from = item.getBoundingClientRect()
         const to = target.getBoundingClientRect()
-        const point = (type, rect) => item.dispatchEvent(new PointerEvent(type, {
-            bubbles: true, cancelable: true, pointerType: 'mouse', isPrimary: true, pointerId: 1,
-            clientX: rect.left + 20, clientY: rect.top + 20,
-        }))
         item.setPointerCapture = () => {}
-        point('pointerdown', from)
+        pointer(item, 'pointerdown', from)
         await new Promise(requestAnimationFrame)
-        point('pointermove', to)
-        await wait(() => target.querySelector('.widget-drop[data-valid=true]'), 'Missing cross-group preview in ' + id)
-        point('pointerup', to)
-        if (grid.contains(item)) {
-            await wait(() => resumeTransfer && grid.hasAttribute('aria-busy'), 'Missing pending transfer')
-            check(!point('pointerdown', from), 'A second drag could reorder the entire source group')
-            point('pointerup', to)
-            resumeTransfer()
-        }
-        await wait(() => target.contains(card('notes')) && !target.hasAttribute('aria-busy'), 'Widget transfer failed')
-        check(document.querySelectorAll('[data-widget-id=notes]').length === 1 && appName.isConnected, 'Lost link or duplicated widget')
+        pointer(item, 'pointermove', to)
+        await new Promise(requestAnimationFrame)
+        check(!!find('[data-link-group] [role=status]') === valid, 'Unexpected link preview for ' + target.outerHTML.slice(0, 60))
+        pointer(item, 'pointerup', to)
+        await new Promise(requestAnimationFrame)
     }
-    check(layoutWrites === 5, 'Each drag should save exactly once')
-    for (const host of regions) host.style.width = ''
+    const link = () => find('[data-link-id=app]')
+    const empty = find('[data-link-group=empty]')
+    const links = find('[data-link-group=links]')
+    await dragItem(metrics.querySelector('.widget-title'), empty, false)
+    await dragItem(link(), metrics, false)
+    check(!layoutWrites && !moves.length, 'A forbidden drag changed the dashboard')
+    await dragItem(link(), empty, true)
+    await wait(() => resumeTransfer && links.hasAttribute('aria-busy'), 'Missing pending transfer')
+    await dragItem(link(), empty, false)
+    resumeTransfer()
+    await wait(() => empty.contains(link()) && !links.hasAttribute('aria-busy'), 'Link did not reach the empty group')
+    await dragItem(link(), links, true)
+    await wait(() => links.contains(link()) && !links.hasAttribute('aria-busy'), 'Could not return the last link')
+    check(!layoutWrites && moves.length === 2 && moves.every((move, i) => move.id === 'app' && move.from === (i ? 'empty' : 'links') &&
+        move.source.join() === 'app' && !move.target.length && move.index === 0), 'Bad order snapshot or duplicate write')
+    check(document.querySelectorAll('[data-link-id=app]').length === 1 && region.contains(metrics), 'Item moved twice or disappeared')
 
     // Reopen before Modal finishes its exit animation. Cancelled drafts must be discarded.
     const checkReopen = async (trigger, selector, initial) => {
@@ -384,7 +366,7 @@ async function exerciseDashboard() {
     const addLink = [...document.querySelectorAll('[aria-label=add]')].find(el => !el.closest('.widget-region'))
     await checkReopen(addLink, '[role=dialog] form input', '')
 
-    const editLink = () => appName.closest('a').parentElement.querySelector('[aria-label=edit]').click()
+    const editLink = () => link().querySelector('[aria-label=edit]').click()
     const iconPreview = () => find('[role=dialog] img[src="/assets/icons/fixture.svg"]')?.naturalWidth
     check(iconRequests.length === 0, 'Background refresh touched a custom icon')
     editLink()

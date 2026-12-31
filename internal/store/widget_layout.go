@@ -36,137 +36,95 @@ func (p WidgetPositions) Value() (driver.Value, error) {
 	return string(b), err
 }
 
-// SourcePositions pins the widgets left behind, even on the first drag.
-type WidgetMove struct {
-	ID              string                    `json:"id"`
-	FromGroupID     string                    `json:"fromGroupId"`
-	SourcePositions map[string]WidgetPosition `json:"sourcePositions"`
-}
-
-type WidgetLayout struct {
-	Move      *WidgetMove               `json:"move,omitempty"`
-	GroupID   string                    `json:"groupId"`
-	Columns   int                       `json:"columns"`
-	Positions map[string]WidgetPosition `json:"positions"`
-	Previous  map[string]WidgetPosition `json:"previous"`
-}
-
-var ErrInvalidLayout = errors.New("invalid widget layout")
-var ErrLayoutChanged = errors.New("widget layout changed")
-
-// Pin all auto-placed siblings on the first drag. Compare the edited width
-// only, so simultaneous tablet and desktop edits can coexist.
-func (s *Store) SaveWidgetLayout(layout WidgetLayout) error {
-	cols := layout.Columns
-	if (cols != 2 && cols != 4 && cols != 6) || len(layout.Positions) == 0 {
-		return ErrInvalidLayout
-	}
-	tx, err := s.db.Begin()
+// v0.9.5 allowed widgets in app groups. Restore those cards after all
+// residents so their previous sort orders cannot rearrange the system grid.
+// The same transaction runs during startup, merge, replace and preview.
+func recoverWidgets(tx *sql.Tx, systemID string) error {
+	apps, err := listApps(tx)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	if move := layout.Move; move != nil {
-		if _, ok := layout.Positions[move.ID]; !ok || move.FromGroupID == layout.GroupID {
-			return ErrInvalidLayout
-		}
-		// Check both groups and the old owner in the same transaction as the
-		// placement. A retried or stale move must never pick up a different card.
-		res, err := tx.Exec(`UPDATE apps SET group_id = ?
-            WHERE id = ? AND group_id = ? AND url GLOB 'widget:*'
-            AND (SELECT count(*) FROM groups WHERE id IN (?, ?) AND kind IN ('app', 'system', '')) = 2`,
-			layout.GroupID, move.ID, move.FromGroupID, move.FromGroupID, layout.GroupID)
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n != 1 {
-			return ErrLayoutChanged
-		}
-		if err := layout.place(tx, move.FromGroupID, move.SourcePositions); err != nil {
-			return err
-		}
-	}
-	if err := layout.place(tx, layout.GroupID, layout.Positions); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-func (layout WidgetLayout) place(tx *sql.Tx, groupID string, positions map[string]WidgetPosition) error {
-	cols := layout.Columns
-	rows, err := tx.Query(`SELECT id, url, description, widget_positions FROM apps WHERE group_id=? AND url GLOB 'widget:*'`, groupID)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	seen := make(map[WidgetPosition]bool)
-	updates := make(map[string]WidgetPositions)
-	matched := 0
-	for rows.Next() {
-		var id, url string
-		var description *string
-		var current WidgetPositions
-		if err := rows.Scan(&id, &url, &description, &current); err != nil {
-			return err
-		}
-		width, height := widgetSpan(url, description)
-		if width == 0 {
-			continue // Unknown legacy widget URLs render as ordinary links.
-		}
-		pos, included := positions[id]
-		if included {
-			matched++
-			if current[cols] != layout.Previous[id] {
-				return ErrLayoutChanged
-			}
-		} else {
-			// Cross-group requests must account for every card in both grids.
-			// Older single-grid requests may omit unchanged siblings.
-			if layout.Move != nil {
-				return ErrLayoutChanged
-			}
-			if pos, included = current[cols]; !included {
-				continue
-			}
-		}
-		if pos.Col < 1 || pos.Col > cols || pos.Row < 1 || pos.Row > 1000 {
-			return ErrInvalidLayout
-		}
-		for row := pos.Row; row < pos.Row+height; row++ {
-			for col := pos.Col; col < pos.Col+width; col++ {
-				cell := WidgetPosition{Row: row, Col: col}
-				if col > cols || row > 1000 || seen[cell] {
-					return ErrInvalidLayout
+	var residents, returning []AppItem
+	last := 0
+	for _, a := range apps {
+		home := a.GroupID != nil && *a.GroupID == systemID
+		switch {
+		case !isWidget(a.URL):
+			if home {
+				// Preserve ordinary links found in legacy mixed system groups.
+				if _, err := tx.Exec(`UPDATE apps SET group_id=NULL WHERE id=?`, a.ID); err != nil {
+					return err
 				}
-				seen[cell] = true
 			}
+		case home:
+			residents = append(residents, a)
+			last = max(last, a.SortOrder)
+		default:
+			returning = append(returning, a)
 		}
-		if layout.Move != nil && id == layout.Move.ID {
-			// Other breakpoints belong to the old group. Auto-place this card
-			// there until the user chooses a cell in its new group.
-			current = nil
-		}
-		if current[cols] == pos {
-			continue
-		}
-		if current == nil {
-			current = make(WidgetPositions)
-		}
-		current[cols] = pos
-		updates[id] = current
 	}
-	if err := rows.Err(); err != nil {
-		return err
+	if len(returning) == 0 {
+		return nil
 	}
-	if matched != len(positions) {
-		return ErrInvalidLayout
+	for _, cols := range []int{2, 4, 6} {
+		reserveLayout(cols, residents, returning)
 	}
-	for id, positions := range updates {
-		if _, err := tx.Exec(`UPDATE apps SET widget_positions=? WHERE id=?`, positions, id); err != nil {
+	for i, a := range returning {
+		if _, err := tx.Exec(`UPDATE apps SET group_id=?, sort_order=?, widget_positions=? WHERE id=?`, systemID, last+i+1, a.WidgetPositions, a.ID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// Match CSS grid's row flow. Reserve explicit placements first, then the
+// cells occupied by automatic residents. Only a returning card's conflicting
+// anchor falls back to automatic placement, independently at each width.
+func reserveLayout(cols int, residents, returning []AppItem) {
+	occupied := make(map[WidgetPosition]bool)
+	reserve := func(p WidgetPosition, width, height int) bool {
+		if p.Col < 1 || p.Row < 1 || p.Col > cols-width+1 || p.Row > 1001-height {
+			return false
+		}
+		var cells []WidgetPosition
+		for row := p.Row; row < p.Row+height; row++ {
+			for col := p.Col; col < p.Col+width; col++ {
+				cell := WidgetPosition{Row: row, Col: col}
+				if occupied[cell] {
+					return false
+				}
+				cells = append(cells, cell)
+			}
+		}
+		for _, cell := range cells {
+			occupied[cell] = true
+		}
+		return true
+	}
+	var auto []AppItem
+	for _, a := range residents {
+		w, h := widgetSpan(a.URL, a.Description)
+		if w > 0 && !reserve(a.WidgetPositions[cols], w, h) {
+			auto = append(auto, a)
+		}
+	}
+	cursor := 0
+	for _, a := range auto {
+		w, h := widgetSpan(a.URL, a.Description)
+		for cursor < cols*1000 {
+			cell := WidgetPosition{Row: cursor/cols + 1, Col: cursor%cols + 1}
+			cursor++
+			if reserve(cell, w, h) {
+				break
+			}
+		}
+	}
+	for _, a := range returning {
+		w, h := widgetSpan(a.URL, a.Description)
+		if w > 0 && !reserve(a.WidgetPositions[cols], w, h) {
+			delete(a.WidgetPositions, cols)
+		}
+	}
 }
 
 // Match the supported sizes and legacy fallbacks in web/src/widgets/layout.ts.

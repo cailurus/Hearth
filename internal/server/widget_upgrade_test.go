@@ -35,7 +35,8 @@ func TestWidgetPresetsOnUpgradeAndImport(t *testing.T) {
 		custom := `{"feeds":["https://github.blog/feed/"],"size":"tall"}`
 		explicit := `{"showCpu":true,"showMem":true,"showDisk":true,"showNet":true,"refreshSec":1}`
 		for _, row := range []struct{ name, url, desc string }{{"RSS", "widget:rss", rss}, {"Custom", "widget:rss", custom}, {"Manual", "widget:metrics", explicit}} {
-			if _, err := s.store.CreateApp(nil, row.name, &row.desc, row.url, nil, nil); err != nil {
+			// Simulate ungrouped widgets written by a legacy version.
+			if _, err := s.db.Exec(`INSERT INTO apps (id,name,description,url,created_at) VALUES (?,?,?,?,0)`, row.name, row.name, row.desc, row.url); err != nil {
 				t.Fatal(err)
 			}
 		}

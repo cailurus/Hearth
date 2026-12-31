@@ -135,14 +135,21 @@ func TestAtomicDashboardWrites(t *testing.T) {
 			if _, err := s.store.CreateNote("fixture", "value"); err != nil {
 				t.Fatal(err)
 			}
+			// Exercise rollback on a deletable group. The system group is protected.
+			group, err := s.store.CreateGroup("Links", "app")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.store.CreateApp(&group.ID, "Example", nil, "https://example.org", nil, nil); err != nil {
+				t.Fatal(err)
+			}
 			before := snapshot(t, s)
 			if _, err := s.db.Exec(`CREATE TRIGGER fault BEFORE ` + event + ` BEGIN SELECT RAISE(ABORT, 'injected'); END`); err != nil {
 				t.Fatal(err)
 			}
-			var err error
 			switch {
 			case strings.HasPrefix(event, "DELETE"):
-				err = s.store.DeleteGroup(before.Groups[0].ID)
+				err = s.store.DeleteGroup(group.ID)
 			case strings.Contains(event, "kv"):
 				err = s.saveSettings(Settings{SiteTitle: "new", Weather: WeatherSettings{City: "new"}})
 			default:

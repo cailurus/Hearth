@@ -1,4 +1,4 @@
-/* Every application group has a widget landing area, including empty groups. */
+/* Stored widget positions are relative to the system group width. */
 .widget-region, .widget-host { container: region / inline-size; }
 .widget-grid {
     position: relative;
@@ -20,42 +20,20 @@
 @container region (width < 600px) {
     .widget-grid, .widget-region > div:first-child { --grid-width: min(444px, 100cqw); width: var(--grid-width); margin-inline: auto; }
 }
-.widget-grid[data-expanded], .widget-grid[data-dragging] {
-    --step: calc(var(--cell) + var(--gap));
-    outline: 1px solid rgb(255 255 255 / 35%);
-    cursor: grabbing;
-    user-select: none;
-    background-image: linear-gradient(to right, #ffffff40 1px, transparent 1px),
-                      linear-gradient(to bottom, #ffffff40 1px, transparent 1px);
-    background-size: var(--step) var(--step);
-    background-position: calc(var(--gap) / -2) calc(var(--gap) / -2);
-}
-.widget-grid[data-expanded] { padding-bottom: calc(2 * var(--step)); }
-.widget-drop {
-    position: absolute;
-    z-index: 20;
-    pointer-events: none;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    place-items: start center;
-    padding: 12px 4px;
-    border: 2px dashed white;
-    border-radius: 16px;
-    background: rgb(186 230 253 / 30%);
-}
-.widget-drop[data-valid="false"] { border-color: #fda4af; background: rgb(159 18 57 / 36%); }
-.widget-drop span {
-    max-width: 100%;
-    padding: 5px 9px;
-    border-radius: 8px;
-    background: rgb(0 0 0 / 70%);
-    font-size: 13px;
-    color: white;
-}
-.widget-grip { display: none; }
-.widget-title[title] { touch-action: none; user-select: none; }
+.link-grip { display: none; }
 @media (any-pointer: coarse) {
-    .widget-grip { display: inline-block; width: 14px; height: 16px; margin-left: -4px; }
+    .link-card > a { padding-left: 32px; }
+    .link-grip {
+        position: absolute;
+        inset: 0 auto 0 0;
+        z-index: 1;
+        display: grid;
+        width: 32px;
+        place-items: center;
+        touch-action: none;
+        cursor: grab;
+        color: rgb(255 255 255 / 75%);
+    }
 }
 .widget-card {
     container: card / size;

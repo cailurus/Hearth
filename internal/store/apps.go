@@ -14,7 +14,7 @@ func (s *Store) ListApps() ([]AppItem, error) {
 }
 
 func listApps(db queryer) ([]AppItem, error) {
-	rows, err := db.Query(`SELECT id, group_id, name, description, url, icon_path, icon_source, sort_order, created_at, widget_positions FROM apps ORDER BY group_id ASC, sort_order ASC, created_at ASC`)
+	rows, err := db.Query(`SELECT id, group_id, name, description, url, icon_path, icon_source, sort_order, created_at, widget_positions FROM apps ORDER BY group_id ASC, sort_order ASC, created_at ASC, id ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -31,6 +31,13 @@ func listApps(db queryer) ([]AppItem, error) {
 	return out, rows.Err()
 }
 
+var ErrInvalidGroup = errors.New("invalid group for item")
+var ErrLayoutChanged = errors.New("items changed, reload and try again")
+
+func isWidget(url string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(url)), "widget:")
+}
+
 func (s *Store) CreateApp(groupID *string, name string, description *string, url string, iconPath, iconSource *string) (AppItem, error) {
 	if isRetiredWidgetURL(url) {
 		return AppItem{}, ErrRetiredWidget
@@ -38,13 +45,35 @@ func (s *Store) CreateApp(groupID *string, name string, description *string, url
 	now := time.Now().Unix()
 	id := uuid.NewString()
 
+	tx, err := s.db.Begin()
+	if err != nil {
+		return AppItem{}, err
+	}
+	defer tx.Rollback()
+	var kind string
+	if groupID != nil {
+		err := tx.QueryRow(`SELECT kind FROM groups WHERE id=?`, groupID).Scan(&kind)
+		if errors.Is(err, sql.ErrNoRows) || strings.HasPrefix(*groupID, "docker:") {
+			return AppItem{}, ErrInvalidGroup
+		}
+		if err != nil {
+			return AppItem{}, err
+		}
+	}
+	if (kind == "system") != isWidget(url) {
+		return AppItem{}, ErrInvalidGroup
+	}
 	var nextOrder int
-	_ = s.db.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) + 1 FROM apps WHERE group_id IS ?`, groupID).Scan(&nextOrder)
-
-	_, err := s.db.Exec(`INSERT INTO apps (id, group_id, name, description, url, icon_path, icon_source, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	if err := tx.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) + 1 FROM apps WHERE group_id IS ?`, groupID).Scan(&nextOrder); err != nil {
+		return AppItem{}, err
+	}
+	_, err = tx.Exec(`INSERT INTO apps (id, group_id, name, description, url, icon_path, icon_source, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, groupID, name, description, url, iconPath, iconSource, nextOrder, now,
 	)
 	if err != nil {
+		return AppItem{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return AppItem{}, err
 	}
 	return AppItem{ID: id, GroupID: groupID, Name: name, Description: description, URL: url, IconPath: iconPath, IconSource: iconSource, SortOrder: nextOrder, CreatedAt: now}, nil
@@ -54,20 +83,23 @@ func (s *Store) UpdateApp(id string, groupID *string, name string, description *
 	if isRetiredWidgetURL(url) {
 		return ErrRetiredWidget
 	}
-	// Only the layout transaction moves widgets. A delayed editor save
-	// from another tab must not silently move one back.
-	isWidget := strings.HasPrefix(url, "widget:")
-	res, err := s.db.Exec(`UPDATE apps SET group_id = ?, name = ?, description = ?, url = ?, icon_path = ?, icon_source = ?
-        WHERE id = ? AND (NOT ? OR (group_id IS ? AND url GLOB 'widget:*'))`, groupID, name, description, url, iconPath, iconSource, id, isWidget, groupID)
+	// Editing content must never undo a concurrent move or change the item type.
+	res, err := s.db.Exec(`UPDATE apps SET name=?, description=?, url=?, icon_path=?, icon_source=?
+		WHERE id=? AND group_id IS ? AND EXISTS (
+			SELECT 1 FROM groups WHERE id=apps.group_id AND kind='system'
+		) = ?`, name, description, url, iconPath, iconSource, id, groupID, isWidget(url))
 	if err != nil {
 		return err
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 && isWidget {
-		return ErrLayoutChanged
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
 	}
 	if n == 0 {
-		return errors.New("not found")
+		if _, found, err := s.AppByID(id); err != nil || !found {
+			return sql.ErrNoRows
+		}
+		return ErrLayoutChanged
 	}
 	return nil
 }
@@ -84,6 +116,16 @@ func (s *Store) ReorderApps(groupID *string, ids []string) error {
 	}
 	defer tx.Rollback()
 
+	if groupID != nil {
+		var kind string
+		err := tx.QueryRow(`SELECT kind FROM groups WHERE id=?`, groupID).Scan(&kind)
+		if errors.Is(err, sql.ErrNoRows) || kind == "system" {
+			return ErrInvalidGroup
+		}
+		if err != nil {
+			return err
+		}
+	}
 	stmt, err := tx.Prepare(`UPDATE apps SET sort_order = ? WHERE id = ? AND group_id IS ?`)
 	if err != nil {
 		return err
@@ -99,7 +141,7 @@ func (s *Store) ReorderApps(groupID *string, ids []string) error {
 }
 
 func (s *Store) MoveGroupAppsToUngrouped(groupID string) error {
-	_, err := s.db.Exec(`UPDATE apps SET group_id = NULL WHERE group_id = ?`, groupID)
+	_, err := s.db.Exec(`UPDATE apps SET group_id = NULL WHERE group_id = ? AND group_id IN (SELECT id FROM groups WHERE kind != 'system')`, groupID)
 	return err
 }
 

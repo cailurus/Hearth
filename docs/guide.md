@@ -26,11 +26,13 @@ To reset a forgotten password, replace `NEW_PASSWORD` in `docker compose exec he
 
 ## Customize the dashboard
 
-Sign in to add services and drag groups or cards into place. Press `Ctrl+K` or `⌘K` to search.
+Sign in to add services and drag group headings to reorder groups. Press `Ctrl+K` or `⌘K` to search.
 
-Drag a widget to an empty cell in its own group or another application group, including an empty one. You can drag it back to System Widgets. Pause over a group to open new rows above its links. The preview shows the destination and cell. Red means the card won’t fit. Within a group, line up two cards of the same size to swap them. Press `Esc` to cancel. On touchscreens, drag the title and swipe the content to scroll. Hearth saves the two-, four- and six-column layouts separately. A widget moved to another group starts in automatic order at other widths.
+Drag a custom link to reorder it or move it to another app group. The insertion line and the position beside the group name show where it will land. Empty groups accept links, even after you move the last one out. Press `Esc` to cancel. On touchscreens, drag the handle on the left, tap the link to open it, or swipe the card to scroll.
 
-[Touchscreen example of moving Docker from Work to the second cell in Leisure](widget-transfer.webp)
+[Touchscreen example of moving a link to the fourth position in another app group](link-transfer.webp)
+
+Widgets stay in the single system group. Upgrading or restoring a backup returns misplaced widgets to that group. Saved gaps and layouts at each screen width are preserved. Returning cards with conflicting positions use automatic placement.
 
 Choose a size (rows × columns) when adding a widget. For widgets with two sizes, use the gear button to switch later.
 
@@ -83,7 +85,7 @@ services:
 |---|---|---|
 | `hearth.name` | yes | Display name |
 | `hearth.href` | yes | Where the card links to |
-| `hearth.group` | no | Falls into a same-named user group (case-insensitive) or a virtual "Docker" group |
+| `hearth.group` | no | Falls into a same-named app or bookmark group (case-insensitive) or a virtual "Docker" group |
 | `hearth.icon` | no | URL or `lucide:icon-name` |
 | `hearth.description` | no | Subtitle text |
 

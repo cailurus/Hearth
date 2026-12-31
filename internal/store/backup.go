@@ -134,7 +134,7 @@ func normalizeBackup(tx *sql.Tx, p *Export) error {
 	foreign := map[string]bool{}
 	groups := make([]Group, 0, len(p.Groups))
 	for _, g := range p.Groups {
-		if g.Kind == "system" || g.Name == "系统组件" || g.Name == "System Tools" || g.Name == "System Widgets" {
+		if g.Kind == "system" || (g.Kind == "" && (g.Name == "系统组件" || g.Name == "System Tools" || g.Name == "System Widgets")) {
 			if systemID == "" {
 				systemID = g.ID
 			}
@@ -143,6 +143,9 @@ func normalizeBackup(tx *sql.Tx, p *Export) error {
 				continue
 			}
 			g.Kind = "system"
+		}
+		if g.ID == systemID && g.Kind != "system" {
+			return ErrInvalidBackup
 		}
 		groups = append(groups, g)
 	}
@@ -153,7 +156,9 @@ func normalizeBackup(tx *sql.Tx, p *Export) error {
 		if a.GroupID == nil || !foreign[*a.GroupID] {
 			continue
 		}
-		p.Apps[i].GroupID = &systemID
+		// Let recovery place foreign cards after existing residents and
+		// check each saved breakpoint against the local layout.
+		p.Apps[i].GroupID = nil
 		if _, ok := DefaultWidgetDescriptions[a.URL]; !ok || matched[a.URL] {
 			continue
 		}
@@ -162,7 +167,7 @@ func normalizeBackup(tx *sql.Tx, p *Export) error {
 		matched[a.URL] = true
 		_, err := tx.Exec(`DELETE FROM apps WHERE id = (
 			SELECT id FROM apps WHERE group_id=? AND url=? ORDER BY created_at, rowid LIMIT 1
-		) AND name=? AND description=? AND icon_path IS NULL AND icon_source IS NULL
+		) AND name=? AND description=? AND icon_path IS NULL AND icon_source IS NULL AND widget_positions IS NULL
 		AND NOT EXISTS (SELECT 1 FROM apps WHERE id=?) AND EXISTS (
 			SELECT 1 FROM kv WHERE key='seed.system_widgets.v1' AND value='1'
 		)`, systemID, a.URL, a.Name, DefaultWidgetDescriptions[a.URL], a.ID)

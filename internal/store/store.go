@@ -183,7 +183,7 @@ func (s *Store) Migrate() error {
 	if err := s.addColumnIfMissing("apps", "widget_positions", `TEXT`); err != nil {
 		return err
 	}
-	if err := s.addColumnIfMissing("groups", "kind", `TEXT NOT NULL DEFAULT 'app'`); err != nil {
+	if err := s.addColumnIfMissing("groups", "kind", `TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
 	}
 	if err := s.addColumnIfMissing("users", "must_change_password", `INTEGER NOT NULL DEFAULT 0`); err != nil {
@@ -204,59 +204,36 @@ func (s *Store) Migrate() error {
 }
 
 func ensureSystemGroup(tx *sql.Tx) error {
-	// Migrate legacy default system group names.
-	if _, err := tx.Exec(`UPDATE groups SET kind = 'system' WHERE name IN ('系统组件', 'System Tools', 'System Widgets')`); err != nil {
+	// Explicit kinds take precedence over names. Only old installations
+	// without a system group need to identify it by its original title.
+	var systemID string
+	err := tx.QueryRow(`SELECT id FROM groups WHERE kind='system'
+		OR (kind='' AND name IN ('系统组件','System Tools','System Widgets'))
+		ORDER BY kind='system' DESC, sort_order, created_at, id LIMIT 1`).Scan(&systemID)
+	if errors.Is(err, sql.ErrNoRows) {
+		systemID = uuid.NewString()
+		_, err = tx.Exec(`INSERT INTO groups (id, name, kind, sort_order, created_at)
+			SELECT ?, '系统组件', 'system', COALESCE(MAX(sort_order), 0)+1, ? FROM groups`, systemID, time.Now().Unix())
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE groups SET kind='app' WHERE kind='system' AND id<>?`, systemID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE groups SET kind='system' WHERE id=? AND kind<>'system'`, systemID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS one_system_group ON groups(kind) WHERE kind='system'`); err != nil {
+		return err
+	}
+	if err := recoverWidgets(tx, systemID); err != nil {
 		return err
 	}
 
-	// Keep one system group for adding widgets and recovering orphaned cards.
-	{
-		var systemID string
-		err := tx.QueryRow(`SELECT id FROM groups WHERE kind = 'system' ORDER BY sort_order ASC, created_at ASC LIMIT 1`).Scan(&systemID)
-		if err != nil {
-			if !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-
-			// Create a default system group.
-			now := time.Now().Unix()
-			id := uuid.NewString()
-			var nextOrder int
-			if err := tx.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) + 1 FROM groups`).Scan(&nextOrder); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(
-				`INSERT INTO groups (id, name, kind, sort_order, created_at) VALUES (?, ?, 'system', ?, ?)`,
-				id,
-				"系统组件",
-				nextOrder,
-				now,
-			); err != nil {
-				return err
-			}
-			systemID = id
-		}
-
-		// Preserve explicit placements in application groups on restart and restore.
-		if _, err := tx.Exec(
-			`UPDATE apps
-			 SET group_id = ?
-			 WHERE url LIKE 'widget:%'
-			   AND group_id IS NOT ?
-			   AND NOT EXISTS (SELECT 1 FROM groups WHERE id = apps.group_id AND kind IN ('app', ''))`,
-			systemID, systemID,
-		); err != nil {
-			return err
-		}
-
-		// If multiple system groups exist (e.g., via import), keep the first and downgrade the rest.
-		if _, err := tx.Exec(`UPDATE groups SET kind = 'app' WHERE kind = 'system' AND id != ?`, systemID); err != nil {
-			return err
-		}
-	}
 	// A v0.8 seed can be recognized by its original sibling cards. Keep
 	// standalone Shanghai cards and explicit coordinates intact.
-	_, err := tx.Exec(`UPDATE apps SET description=? WHERE name='Weather' AND url='widget:weather'
+	_, err = tx.Exec(`UPDATE apps SET description=? WHERE name='Weather' AND url='widget:weather'
 		AND description='{"city":"Shanghai, Shanghai, China"}' AND icon_path IS NULL
 		AND EXISTS (SELECT 1 FROM kv WHERE key='seed.system_widgets.v1' AND value='1')
 		AND EXISTS (SELECT 1 FROM apps AS sibling WHERE sibling.group_id=apps.group_id

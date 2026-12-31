@@ -6,7 +6,7 @@ import { Cog, Search } from 'lucide-react'
 import type { Group, IconResolve, QuoteResponse } from '../types'
 import { apiGet } from '../api'
 import { useNow, useWidgets, useVideoBackground, useDialogState, useBackgroundRefresh, useSettingsDraft, useDashboard, useVpnMode } from '../hooks'
-import { useWidgetDrag } from '../hooks/useWidgetGrid'
+import { useLinkDrag } from '../hooks/useLinkDrag'
 import { useWidgetEditor } from '../hooks/useWidgetEditor'
 import { useGroupDragSort } from '../hooks/useGroupDragSort'
 import { UserIcon } from '../components/ui/UserIcon'
@@ -82,16 +82,16 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
         editDialogOpen: dialogs.edit,
     })
 
-    const widgetDrag = useWidgetDrag(apps, isAdmin, reload)
-
     // ── Group drag-and-drop + sorting ──────────────────────────────
-    const { sortedGroups, hasSystemGroup, hasUngrouped, groupItems, draggingGroupId, dropTargetGroupId, getDragHandlers, reorderItems } = useGroupDragSort({
+    const { sortedGroups, appsByGroup, hasSystemGroup, hasUngrouped, groupItems, draggingGroupId, dropTargetGroupId, getDragHandlers, reorderItems } = useGroupDragSort({
         isAdmin,
         groups,
         apps,
         settings,
         reload: actions.reload,
     })
+
+    const linkDrag = useLinkDrag(appsByGroup, isAdmin, reload)
 
     // ── Quick Launch (Cmd/Ctrl+K) ──────────────────────────────────
     const quickLaunch = useQuickLaunch(apps)
@@ -513,7 +513,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                                     <GroupBlock
                                         key="__ungrouped__"
                                         groupId={null}
-                                        widgetDrag={widgetDrag}
+                                        linkDrag={linkDrag}
                                         name={tr('common:ungrouped')}
                                         groupKind={'app'}
                                         items={groupItems(null)}
@@ -521,7 +521,6 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                                         onAdd={openAddForGroup}
                                         onEdit={editor.openEditItem}
                                         onDelete={deleteItem}
-                                        onReorder={reorderItems}
                                         localTimezone={systemTimezone}
                                         statusMap={statusMap}
                                         lang={lang}
@@ -531,7 +530,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
 
                             // block.type === 'group'
                             const g = block.group!
-                            const dragWrapClass = `transition-all ${isAdmin ? 'cursor-grab' : ''} ${draggingGroupId === g.id ? 'opacity-30' : ''
+                            const dragWrapClass = `transition-all ${draggingGroupId === g.id ? 'opacity-30' : ''
                                 } ${dropTargetGroupId === g.id && draggingGroupId !== g.id
                                     ? 'ring-2 ring-white/40 ring-offset-2 ring-offset-transparent scale-[1.01]'
                                     : ''
@@ -558,10 +557,10 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                             }
 
                             return (
-                                <div key={g.id} draggable={isAdmin} {...getDragHandlers(g.id)} className={dragWrapClass}>
+                                <div key={g.id} {...getDragHandlers(g.id)} className={dragWrapClass}>
                                     <GroupBlock
                                         groupId={g.id}
-                                        widgetDrag={widgetDrag}
+                                        linkDrag={linkDrag}
                                         name={displayGroupName(g.name, lang)}
                                         groupKind={g.kind || 'app'}
                                         items={groupItems(g.id)}
@@ -571,7 +570,6 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                                         onDelete={deleteItem}
                                         onDeleteGroup={deleteGroup}
                                         onRenameGroup={renameGroup}
-                                        onReorder={reorderItems}
                                         localTimezone={systemTimezone}
                                         statusMap={statusMap}
                                         lang={lang}
@@ -583,9 +581,9 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                 </div>
             </main>
 
-            {widgetDrag.failed && isAdmin && (
+            {linkDrag.failed && isAdmin && (
                 <div role="alert" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-xl bg-black/80 px-4 py-2 text-sm text-white">
-                    {tr('widgets:gridSaveFailed')}
+                    {tr('widgets:linkSaveFailed')}
                 </div>
             )}
 
