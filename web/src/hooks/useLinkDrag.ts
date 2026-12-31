@@ -147,22 +147,21 @@ export function useLinkDrag(appsByGroup: Groups, isAdmin: boolean, reload: () =>
             if (!lift) return setDrag(null)
             const { id, from, groups } = drag
             const changed = slot && (from !== slot.to || order(groups, from).indexOf(id) !== slot.index)
+            const drop = changed ? { id, slot, groups: project(drag, slot) } : null
             changeLayout(() => {
                 release()
-                setSaving(!!changed)
-                setPreview(changed ? { id, slot, groups: project(drag, slot) } : null)
+                setSaving(!!drop)
+                setPreview(drop)
             }, id)
             const findCard = () => document.querySelector<HTMLElement>(`[data-link-id="${CSS.escape(id)}"]`)
             const card = findCard()
-            if (card) {
-                lift.settle(card)
-                if (focusLink) card.querySelector('a')?.focus({ preventScroll: true })
-            }
+            const landing = card && lift.settle(card)
+            if (focusLink) card?.querySelector('a')?.focus({ preventScroll: true })
             lift.remove()
             setDrag(null)
-            if (!changed) return
+            if (!drop) return
             try {
-                await save(drag, slot)
+                await save(drag, drop.slot)
             } catch {
                 const restoreFocus = card?.contains(document.activeElement)
                 setFailed(true)
@@ -177,9 +176,13 @@ export function useLinkDrag(appsByGroup: Groups, isAdmin: boolean, reload: () =>
                 setPreview(null)
                 setSaving(false)
             })
-            const saved = findCard()
-            if (saved?.closest<HTMLElement>('[data-link-group]')?.dataset.linkGroup === slot.to &&
-                saved.parentElement?.querySelectorAll('[data-link-id]')[slot.index] === saved) confirmDrop(saved)
+            // A slow save or refresh must not replay feedback after the card landed.
+            if (!card || landing?.playState !== 'running') return
+            const { to } = drop.slot
+            landing.onfinish = () => {
+                if (card.closest<HTMLElement>('[data-link-group]')?.dataset.linkGroup !== to) return
+                confirmDrop(card, order(groups, to), order(drop.groups, to))
+            }
         }
         const cancel = () => void finish(null)
         let x = drag.x
