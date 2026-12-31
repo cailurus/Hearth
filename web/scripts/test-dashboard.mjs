@@ -117,7 +117,7 @@ async function exerciseDashboard() {
             case '/api/apps/move': {
                 const move = JSON.parse(options.body)
                 moves.push(move)
-                if (move.from === 'links') await new Promise(resolve => { resumeTransfer = resolve })
+                if (move.to === 'empty') await new Promise(resolve => { resumeTransfer = resolve })
                 const item = apps.find(app => app.id === move.id)
                 item.groupId = move.to
                 const target = move.target.filter(id => id !== move.id)
@@ -360,48 +360,50 @@ async function exerciseDashboard() {
     })
     check(!moves.length && !find('.link-lift, [data-link-slot]') && links.contains(link()) && rowOrder() === 'one,two,three,four',
         'Escape left a preview or saved a move')
-    await dragItem(link(), empty, true)
-    await wait(() => resumeTransfer && links.hasAttribute('aria-busy'), 'Missing pending transfer')
-    await dragItem(link(), empty, false)
-    resumeTransfer()
-    await wait(() => empty.contains(link()) && !links.hasAttribute('aria-busy'), 'Link did not reach the empty group')
-    await dragItem(link(), links, true)
-    await wait(() => links.contains(link()) && !links.hasAttribute('aria-busy'), 'Could not return the last link')
-    check(!layoutWrites && moves.length === 2 && moves.every((move, i) => move.id === 'app' && move.from === (i ? 'empty' : 'links') &&
-        move.source.join() === 'app' && !move.target.length && move.index === 0), 'Bad order snapshot or duplicate write')
-    check(document.querySelectorAll('[data-link-id=app]').length === 1 && region.contains(metrics), 'Item moved twice or disappeared')
 
-    // Record actual feedback, separately from the translations used to make room.
+    // Allow grid translations and one short settle on the dragged card.
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const settles = []
     const feedback = []
     const animate = Element.prototype.animate
     Element.prototype.animate = function (frames, timing) {
+        if (this.dataset.linkId && frames.boxShadow) settles.push(this.dataset.linkId)
         if (this.dataset.linkId && (frames.rotate || frames.scale)) feedback.push(this.dataset.linkId)
         return animate.call(this, frames, timing)
     }
     const landed = async item => {
         await Promise.all(item.getAnimations().map(animation => animation.finished))
         await new Promise(requestAnimationFrame)
+        check(settles.join() === (reducedMotion ? '' : item.dataset.linkId), 'Unexpected settle sequence for ' + item.dataset.linkId)
+        check(!feedback.length, 'Unexpected tilt or bounce on ' + feedback.join())
+        settles.length = 0
     }
-    resumeTransfer = null
-    await dragItem(link(), find('[data-link-id=three]'), true)
-    await wait(() => resumeTransfer, 'Missing transfer into a full row')
+    await dragItem(link(), empty, true)
+    await wait(() => resumeTransfer && links.hasAttribute('aria-busy'), 'Missing pending transfer')
+    await dragItem(link(), empty, false)
     await landed(link())
     resumeTransfer()
-    await wait(() => !links.hasAttribute('aria-busy'), 'Delayed save did not finish')
-    check(rowOrder() === 'one,two,app,three,four' && !feedback.length, 'A late save replayed feedback')
+    await wait(() => empty.contains(link()) && !links.hasAttribute('aria-busy'), 'Link did not reach the empty group')
+    check(!feedback.length && !settles.length, 'A delayed save replayed a drop animation')
+    await dragItem(link(), links, true)
+    await wait(() => links.contains(link()) && !links.hasAttribute('aria-busy'), 'Could not return the last link')
+    await landed(link())
+    check(!layoutWrites && moves.length === 2 && moves.every((move, i) => move.id === 'app' && move.from === (i ? 'empty' : 'links') &&
+        move.source.join() === 'app' && !move.target.length && move.index === 0), 'Bad order snapshot or duplicate write')
+    check(document.querySelectorAll('[data-link-id=app]').length === 1 && region.contains(metrics), 'Item moved twice or disappeared')
+
+    await dragItem(link(), find('[data-link-id=three]'), true)
+    await landed(link())
+    check(rowOrder() === 'one,two,app,three,four', 'Wrong order after inserting into a full row')
 
     const one = find('[data-link-id=one]')
-    const two = find('[data-link-id=two]')
-    await dragItem(one, two, true)
+    await dragItem(one, find('[data-link-id=two]'), true)
     await landed(one)
-    check(rowOrder() === 'two,one,app,three,four' && feedback.join() === 'two', 'Only the displaced neighbor should tilt')
-    feedback.length = 0
+    check(rowOrder() === 'two,one,app,three,four', 'Wrong order after swapping adjacent links')
     const three = find('[data-link-id=three]')
-    await dragItem(three, find('[data-link-id=four]'), true, () => {
-        check(!two.getAnimations().length, 'A previous tilt leaked into the next drag')
-    })
+    await dragItem(three, find('[data-link-id=four]'), true)
     await landed(three)
-    check(rowOrder() === 'two,one,app,four,three' && !feedback.length, 'Wrapped row ends are not neighbors')
+    check(rowOrder() === 'two,one,app,four,three', 'Wrong order after swapping across rows')
     Element.prototype.animate = animate
 
     // Reopen before Modal finishes its exit animation. Cancelled drafts must be discarded.

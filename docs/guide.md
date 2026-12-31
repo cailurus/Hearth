@@ -28,7 +28,7 @@ To reset a forgotten password, replace `NEW_PASSWORD` in `docker compose exec he
 
 Sign in to add services and drag group headings to reorder groups. Press `Ctrl+K` or `⌘K` to search.
 
-Drag a custom link to reorder it or move it to another app group. Cards make room as you drag, and a dashed outline shows where the link will land. Empty groups accept links, even after you move the last one out. Press `Esc` to cancel. On touchscreens, drag the handle on the left, tap the link to open it, or swipe the card to scroll. The outline stays visible when you turn on reduced motion.
+Drag a custom link to reorder it or move it to another app group. Other cards make room as you drag. When you release the link, it slides into the dashed outline. Once it settles, all cards stay still. Empty groups accept links, even after you move the last one out. Press `Esc` to cancel. On touchscreens, drag the handle on the left, tap the link to open it, or swipe the card to scroll. The outline stays visible when you turn on reduced motion.
 
 Widgets stay in the single system group. Upgrading or restoring a backup returns misplaced widgets to that group. Saved gaps and layouts at each screen width are preserved. Returning cards with conflicting positions use automatic placement.
 
