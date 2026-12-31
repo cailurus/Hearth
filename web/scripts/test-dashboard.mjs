@@ -120,7 +120,9 @@ async function exerciseDashboard() {
                 if (move.from === 'links') await new Promise(resolve => { resumeTransfer = resolve })
                 const item = apps.find(app => app.id === move.id)
                 item.groupId = move.to
-                item.sortOrder = move.index + 1
+                const target = move.target.filter(id => id !== move.id)
+                target.splice(move.index, 0, move.id)
+                target.forEach((id, index) => { apps.find(app => app.id === id).sortOrder = index + 1 })
                 return json({ ok: true })
             }
             case '/api/apps/status':
@@ -368,6 +370,39 @@ async function exerciseDashboard() {
     check(!layoutWrites && moves.length === 2 && moves.every((move, i) => move.id === 'app' && move.from === (i ? 'empty' : 'links') &&
         move.source.join() === 'app' && !move.target.length && move.index === 0), 'Bad order snapshot or duplicate write')
     check(document.querySelectorAll('[data-link-id=app]').length === 1 && region.contains(metrics), 'Item moved twice or disappeared')
+
+    // Record actual feedback, separately from the translations used to make room.
+    const feedback = []
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (frames, timing) {
+        if (this.dataset.linkId && (frames.rotate || frames.scale)) feedback.push(this.dataset.linkId)
+        return animate.call(this, frames, timing)
+    }
+    const landed = async item => {
+        await Promise.all(item.getAnimations().map(animation => animation.finished))
+        await new Promise(requestAnimationFrame)
+    }
+    resumeTransfer = null
+    await dragItem(link(), find('[data-link-id=three]'), true)
+    await wait(() => resumeTransfer, 'Missing transfer into a full row')
+    await landed(link())
+    resumeTransfer()
+    await wait(() => !links.hasAttribute('aria-busy'), 'Delayed save did not finish')
+    check(rowOrder() === 'one,two,app,three,four' && !feedback.length, 'A late save replayed feedback')
+
+    const one = find('[data-link-id=one]')
+    const two = find('[data-link-id=two]')
+    await dragItem(one, two, true)
+    await landed(one)
+    check(rowOrder() === 'two,one,app,three,four' && feedback.join() === 'two', 'Only the displaced neighbor should tilt')
+    feedback.length = 0
+    const three = find('[data-link-id=three]')
+    await dragItem(three, find('[data-link-id=four]'), true, () => {
+        check(!two.getAnimations().length, 'A previous tilt leaked into the next drag')
+    })
+    await landed(three)
+    check(rowOrder() === 'two,one,app,four,three' && !feedback.length, 'Wrapped row ends are not neighbors')
+    Element.prototype.animate = animate
 
     // Reopen before Modal finishes its exit animation. Cancelled drafts must be discarded.
     const checkReopen = async (trigger, selector, initial) => {
