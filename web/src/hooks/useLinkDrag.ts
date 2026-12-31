@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { flushSync } from 'react-dom'
 import { apiPost } from '../api'
 import type { AppItem } from '../types'
-import { changeLayout, confirmDrop, liftLink } from './linkMotion'
+import { changeLayout, liftLink } from './linkMotion'
 
 type Groups = Map<string | null, AppItem[]>
 interface Drag {
@@ -155,7 +154,7 @@ export function useLinkDrag(appsByGroup: Groups, isAdmin: boolean, reload: () =>
             }, id)
             const findCard = () => document.querySelector<HTMLElement>(`[data-link-id="${CSS.escape(id)}"]`)
             const card = findCard()
-            const landing = card && lift.settle(card)
+            if (card) lift.settle(card)
             if (focusLink) card?.querySelector('a')?.focus({ preventScroll: true })
             lift.remove()
             setDrag(null)
@@ -172,17 +171,8 @@ export function useLinkDrag(appsByGroup: Groups, isAdmin: boolean, reload: () =>
                 return
             }
             await reload()
-            flushSync(() => {
-                setPreview(null)
-                setSaving(false)
-            })
-            // A slow save or refresh must not replay feedback after the card landed.
-            if (!card || landing?.playState !== 'running') return
-            const { to } = drop.slot
-            landing.onfinish = () => {
-                if (card.closest<HTMLElement>('[data-link-group]')?.dataset.linkGroup !== to) return
-                confirmDrop(card, order(groups, to), order(drop.groups, to))
-            }
+            setPreview(null)
+            setSaving(false)
         }
         const cancel = () => void finish(null)
         let x = drag.x
