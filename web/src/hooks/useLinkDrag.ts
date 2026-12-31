@@ -1,42 +1,102 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { apiPost } from '../api'
 import type { AppItem } from '../types'
+import { changeLayout, confirmDrop, liftLink } from './linkMotion'
 
+type Groups = Map<string | null, AppItem[]>
 interface Drag {
     id: string
     from: string
-    orders: Map<string, string[]>
+    groups: Groups
     element: HTMLElement
+    host: HTMLElement
     pointer: number
     x: number
     y: number
 }
 
-// Keep the source in flow while previewing. Read the actual wrapped rows
-// on each move so scrolling and different card heights don't shift the slot.
-function dropAt(drag: Drag, x: number, y: number) {
+interface Slot {
+    to: string
+    index: number
+}
+
+interface Preview {
+    id: string
+    slot: Slot | null
+    groups: Groups
+}
+
+function order(groups: Groups, groupId: string) {
+    return (groups.get(groupId || null) ?? []).filter(a => a.source !== 'docker').map(a => a.id)
+}
+
+// Keep both preview and optimistic drop on the same immutable order snapshot.
+// The API index counts links after removing the one being moved.
+function project(drag: Drag, slot: Slot) {
+    const { groups, from, id } = drag
+    const projected = new Map(groups)
+    const source = groups.get(from || null)!
+    const item = source.find(app => app.id === id)!
+    projected.set(from || null, source.filter(app => app !== item))
+    const target = [...(projected.get(slot.to || null) ?? [])]
+    target.splice(slot.index, 0, item)
+    projected.set(slot.to || null, target)
+    return projected
+}
+
+// Read layout offsets, never the animated card boxes. The slot participates
+// in row sizing, including when a description wraps onto a second line.
+function dropAt(drag: Drag, x: number, y: number): Slot | null {
     const group = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-link-group]')
     const to = group?.dataset.linkGroup
     if (!group || to === undefined || (drag.from !== to && (!drag.from || !to))) return null
-    const cards = Array.from(group.querySelectorAll<HTMLElement>('[data-link-id]'))
-    const order = drag.orders.get(to) ?? []
-    if (cards.length !== order.length || cards.some((card, i) => card.dataset.linkId !== order[i])) return null
-    const others = cards.filter(card => card.dataset.linkId !== drag.id)
+    const grid = group.querySelector<HTMLElement>('.link-grid')
+    if (!grid) return { to, index: 0 }
+    const rect = grid.getBoundingClientRect()
+    const cards = grid.querySelectorAll<HTMLElement>('[data-link-id]')
+    const gap = parseFloat(getComputedStyle(grid).rowGap) / 2
+    // Within the source, pick a cell. In another group, split each cell
+    // into before/after halves, ignoring the extra cell opened by the slot.
+    const sameGroup = drag.from === to
+    // A named app group can also contain read-only Docker label cards.
+    const count = order(drag.groups, to).length
+    const last = sameGroup ? count - 1 : count
+    const rowY = Math.max(rect.top, y)
     let index = 0
-    for (const card of others) {
-        const rect = card.getBoundingClientRect()
-        if (y < rect.top - 6 || (y <= rect.bottom + 6 && x < rect.left + rect.width / 2)) break
+    while (index < last && index < cards.length) {
+        const card = cards[index]
+        const top = rect.top + card.offsetTop - gap
+        const bottom = top + card.offsetHeight + gap * 2
+        const right = sameGroup ? card.offsetWidth + gap : card.offsetWidth / 2
+        if (rowY < top || (rowY < bottom && x < rect.left + card.offsetLeft + right)) break
         index++
     }
-    if (drag.from === to && order.indexOf(drag.id) === index) return null
-    return { to, index, before: others[index]?.dataset.linkId, after: index === others.length ? others.at(-1)?.dataset.linkId : undefined }
+    return { to, index }
 }
 
-export function useLinkDrag(appsByGroup: Map<string | null, AppItem[]>, isAdmin: boolean, reload: () => Promise<void>) {
+async function save(drag: Drag, { to, index }: Slot) {
+    const { id, from, groups } = drag
+    const source = order(groups, from)
+    if (!from) {
+        const ids = source.filter(item => item !== id)
+        ids.splice(index, 0, id)
+        return apiPost('/api/apps/reorder', { groupId: null, ids })
+    }
+    return apiPost('/api/apps/move', { id, from, to, index, source, target: order(groups, to) })
+}
+
+export function useLinkDrag(appsByGroup: Groups, isAdmin: boolean, reload: () => Promise<void>) {
     const [drag, setDrag] = useState<Drag | null>(null)
-    const [preview, setPreview] = useState<ReturnType<typeof dropAt>>(null)
+    const [preview, setPreview] = useState<Preview | null>(null)
     const [saving, setSaving] = useState(false)
     const [failed, setFailed] = useState(false)
+
+    // A background session refresh can revoke editing mid-gesture.
+    if (!isAdmin && (drag || preview)) {
+        setDrag(null)
+        setPreview(null)
+    }
 
     useEffect(() => {
         if (!failed) return
@@ -50,94 +110,146 @@ export function useLinkDrag(appsByGroup: Map<string | null, AppItem[]>, isAdmin:
         const target = event.target as Element
         if (target.closest('button') || !element.contains(target)) return
         if (event.pointerType !== 'mouse' && !target.closest('.link-grip')) return
-        const orders = new Map<string, string[]>()
-        for (const [group, apps] of appsByGroup) {
-            orders.set(group ?? '', apps.filter(a => a.source !== 'docker').map(a => a.id))
-        }
+        const host = element.closest<HTMLElement>('[data-link-group]')!
         setFailed(false)
         setDrag({
-            id: element.dataset.linkId!, from: element.closest<HTMLElement>('[data-link-group]')!.dataset.linkGroup!,
-            orders, element, pointer: event.pointerId, x: event.clientX, y: event.clientY,
+            id: element.dataset.linkId!, from: host.dataset.linkGroup!, groups: appsByGroup,
+            element, host,
+            pointer: event.pointerId, x: event.clientX, y: event.clientY,
         })
     }, [appsByGroup, drag, isAdmin, saving])
 
     useLayoutEffect(() => {
         if (!drag) return
         let frame = 0
-        let moved = false
+        let lift: ReturnType<typeof liftLink> | undefined
+        let current: Preview | undefined
+        let focusLink = false
+        // Keep a wrapped row from moving the next target out from under
+        // a stationary pointer. Release the spare room as part of settling.
+        const reserved = new Set<HTMLElement>()
+        const reserve = (group: HTMLElement) => {
+            group.style.minHeight = String(group.getBoundingClientRect().height) + 'px'
+            reserved.add(group)
+        }
+        const release = () => {
+            for (const group of reserved) group.style.removeProperty('min-height')
+            reserved.clear()
+        }
         const controller = new AbortController()
         const { signal } = controller
-        const cleanup = () => {
+        const stop = () => {
             controller.abort()
             cancelAnimationFrame(frame)
         }
-        const cancel = () => {
-            cleanup()
+        const finish = async (slot: Slot | null) => {
+            stop()
+            if (!lift) return setDrag(null)
+            const { id, from, groups } = drag
+            const changed = slot && (from !== slot.to || order(groups, from).indexOf(id) !== slot.index)
+            changeLayout(() => {
+                release()
+                setSaving(!!changed)
+                setPreview(changed ? { id, slot, groups: project(drag, slot) } : null)
+            }, id)
+            const findCard = () => document.querySelector<HTMLElement>(`[data-link-id="${CSS.escape(id)}"]`)
+            const card = findCard()
+            if (card) {
+                lift.settle(card)
+                if (focusLink) card.querySelector('a')?.focus({ preventScroll: true })
+            }
+            lift.remove()
             setDrag(null)
-            setPreview(null)
-        }
-        const move = (event: PointerEvent) => {
-            if (!isAdmin) return cancel()
-            if (event.pointerId !== drag.pointer) return
-            const { clientX: x, clientY: y } = event
-            if (!moved) {
-                if (Math.hypot(x - drag.x, y - drag.y) < 5) return
-                // Capture on the wrapper only after activation. A normal
-                // click still reaches the link, a drop cannot open it.
-                if (!drag.element.isConnected) return cancel()
-                drag.element.setPointerCapture(drag.pointer)
-                moved = true
-            }
-            cancelAnimationFrame(frame)
-            const update = () => {
-                setPreview(dropAt(drag, x, y))
-                if (y < 0 || y > window.innerHeight) return
-                const dy = y < 44 ? -12 : y > window.innerHeight - 44 ? 12 : 0
-                if (!dy) return
-                const before = window.scrollY
-                window.scrollBy(0, dy)
-                if (before !== window.scrollY) frame = requestAnimationFrame(update)
-            }
-            update()
-        }
-        const finish = async (event: PointerEvent) => {
-            if (event.pointerId !== drag.pointer) return
-            cancel()
-            if (!isAdmin || !moved || !drag.element.isConnected) return
-            const result = dropAt(drag, event.clientX, event.clientY)
-            if (!result) return
-            const { id, from, orders } = drag
-            const { to, index } = result
-            const source = orders.get(from)!
-            setSaving(true)
+            if (!changed) return
             try {
-                if (!from) {
-                    const ids = source.filter(item => item !== id)
-                    ids.splice(index, 0, id)
-                    await apiPost('/api/apps/reorder', { groupId: null, ids })
-                } else {
-                    await apiPost('/api/apps/move', { id, from, to, index, source, target: orders.get(to) ?? [] })
-                }
+                await save(drag, slot)
             } catch {
+                const restoreFocus = card?.contains(document.activeElement)
                 setFailed(true)
-            } finally {
+                changeLayout(() => setPreview(null))
+                if (restoreFocus) findCard()?.querySelector('a')?.focus({ preventScroll: true })
                 await reload()
                 setSaving(false)
+                return
             }
+            await reload()
+            flushSync(() => {
+                setPreview(null)
+                setSaving(false)
+            })
+            const saved = findCard()
+            if (saved?.closest<HTMLElement>('[data-link-group]')?.dataset.linkGroup === slot.to &&
+                saved.parentElement?.querySelectorAll('[data-link-id]')[slot.index] === saved) confirmDrop(saved)
+        }
+        const cancel = () => void finish(null)
+        let x = drag.x
+        let y = drag.y
+        const previewAtPointer = () => {
+            if (!lift) return
+            const slot = dropAt(drag, x, y)
+            if (current && current.slot?.to === slot?.to && current.slot?.index === slot?.index) return
+            const previous = document.querySelector<HTMLElement>('[data-link-slot]')?.closest<HTMLElement>('[data-link-group]')
+            reserve(previous ?? drag.host)
+            // Crossing the gap between groups hides only the outline.
+            const groups = slot ? project(drag, slot) : current?.groups ?? drag.groups
+            const next = { id: drag.id, slot, groups }
+            current = next
+            changeLayout(() => setPreview(next), drag.id)
+        }
+        const scroll = () => {
+            if (y < 0 || y > window.innerHeight) return
+            const dy = y < 44 ? -12 : y > window.innerHeight - 44 ? 12 : 0
+            if (!dy) return
+            const before = window.scrollY
+            window.scrollBy(0, dy)
+            if (before !== window.scrollY) frame = requestAnimationFrame(scroll)
+        }
+        const move = (event: PointerEvent) => {
+            if (event.pointerId !== drag.pointer) return
+            if (!isAdmin || !drag.host.isConnected) return cancel()
+            x = event.clientX
+            y = event.clientY
+            if (!lift) {
+                if (Math.hypot(x - drag.x, y - drag.y) < 5) return
+                if (!drag.element.isConnected) return cancel()
+                // The original card may unmount across groups. Capture on a
+                // stable ancestor only after activation so clicks still open.
+                drag.host.setPointerCapture(drag.pointer)
+                focusLink = drag.element.contains(document.activeElement)
+                lift = liftLink(drag.element, drag.x, drag.y, event.pointerType !== 'mouse')
+            }
+            lift.move(x, y)
+            previewAtPointer()
+            cancelAnimationFrame(frame)
+            frame = requestAnimationFrame(scroll)
         }
         window.addEventListener('pointermove', move, { signal })
-        window.addEventListener('pointerup', finish, { signal })
-        window.addEventListener('pointercancel', cancel, { signal })
-        window.addEventListener('lostpointercapture', event => {
-            if (event.target === drag.element) cancel()
+        window.addEventListener('pointerup', event => {
+            if (event.pointerId !== drag.pointer) return
+            void finish(isAdmin && lift && drag.host.isConnected ? dropAt(drag, event.clientX, event.clientY) : null)
         }, { signal })
+        window.addEventListener('pointercancel', event => {
+            if (event.pointerId === drag.pointer) cancel()
+        }, { signal })
+        window.addEventListener('lostpointercapture', event => {
+            if (event.target === drag.host && event.pointerId === drag.pointer) cancel()
+        }, { signal })
+        window.addEventListener('scroll', previewAtPointer, { signal })
         window.addEventListener('blur', cancel, { signal })
         window.addEventListener('resize', cancel, { signal })
         window.addEventListener('keydown', event => {
             if (event.key === 'Escape') cancel()
         }, { signal })
-        return cleanup
+        return () => {
+            stop()
+            release()
+            lift?.remove()
+        }
     }, [drag, isAdmin, reload])
 
-    return useMemo(() => ({ onPointerDown, preview, draggingId: preview && drag?.id, saving, failed }), [onPointerDown, preview, drag, saving, failed])
+    const groups = preview?.groups ?? appsByGroup
+    const active = saving ? null : preview
+    return useMemo(() => ({
+        onPointerDown, groups, preview: active?.slot, draggingId: active?.id, saving, failed,
+    }), [onPointerDown, groups, active, saving, failed])
 }

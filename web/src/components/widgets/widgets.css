@@ -21,6 +21,56 @@
     .widget-grid, .widget-region > div:first-child { --grid-width: min(444px, 100cqw); width: var(--grid-width); margin-inline: auto; }
 }
 .link-grip { display: none; }
+/* A reversing FLIP transform can extend past the viewport for a frame.
+   Keep mobile browsers from widening the page and changing the scroll offset. */
+main:has([data-link-group]) { overflow-x: clip; }
+.link-card { border-radius: 1rem; }
+.link-card:hover .link-actions:not(:focus-within) { transition-delay: 160ms; }
+html:has([data-moving-link]) { overflow-anchor: none; }
+[data-moving-link] {
+    cursor: grabbing;
+    user-select: none;
+}
+[data-moving-link] [data-link-group] > * { pointer-events: none; }
+[data-moving-link] .link-actions,
+[data-moving-link] [data-link-group] [data-group-handle] button { visibility: hidden; }
+[data-link-slot] > * { visibility: hidden; transition: none; }
+[data-link-slot] > a { position: relative; }
+[data-link-slot="true"] > a::after {
+    content: '';
+    visibility: visible;
+    position: absolute;
+    inset: 0;
+    border: 2px dashed #bae6fd;
+    border-radius: 1rem;
+    background: rgb(63 134 177 / 32%);
+    box-shadow: 0 0 0 1px rgb(15 23 42 / 24%), inset 0 0 0 1px rgb(15 23 42 / 16%);
+}
+.link-lift {
+    position: fixed;
+    inset: 0 auto auto 0;
+    z-index: 50;
+    pointer-events: none;
+    color: white;
+    transform: translateY(-12px) rotate(-1.6deg) scale(1.04);
+    box-shadow: 0 16px 30px -6px rgb(0 0 0 / 38%), 0 3px 8px rgb(0 0 0 / 18%);
+}
+.link-lift.link-touch { transform: translateY(-32px) rotate(-1.6deg) scale(1.04); }
+.link-lift > a {
+    background-color: rgb(17 28 39 / 70%);
+    outline: 1px solid rgb(255 255 255 / 28%);
+    outline-offset: -1px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .link-lift { transform: translateY(-12px); }
+    .link-lift.link-touch { transform: translateY(-32px); }
+}
+@media (forced-colors: active) {
+    [data-link-slot="true"] > a::after { border-color: Highlight; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .link-lift > a { background-color: #171b21; }
+}
 @media (any-pointer: coarse) {
     .link-card > a { padding-left: 32px; }
     .link-grip {

@@ -2,7 +2,6 @@
     "weather": "天气",
     "moveLink": "拖动链接",
     "linkSlot": "{{group}} · 第 {{position}} 位",
-    "dropLink": "松开放入此分组",
     "linkSaveFailed": "链接移动失败，已重新加载。请重试。",
     "followDefault": "留空时跟随默认城市",
     "weatherCity": "城市",

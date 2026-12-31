@@ -2,7 +2,6 @@
     "weather": "Weather",
     "moveLink": "Drag link",
     "linkSlot": "{{group}} · Position {{position}}",
-    "dropLink": "Drop link here",
     "linkSaveFailed": "Could not move the link. Check the refreshed order and try again.",
     "followDefault": "Leave blank to follow the default city",
     "weatherCity": "City",
