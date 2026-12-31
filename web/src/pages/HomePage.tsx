@@ -418,7 +418,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                 )}
             </div>
 
-            <main className="mx-auto max-w-6xl px-4 pb-10 pt-[8vh] text-white">
+            <main className="mx-auto max-w-6xl px-4 pb-10 pt-[8vh] text-white" data-moving-link={linkDrag.draggingId ? '' : undefined}>
                 {error ? (
                     <div className="rounded-lg bg-black/30 backdrop-blur-md p-4 text-sm text-white/80">
                         {error}
@@ -516,7 +516,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                                         linkDrag={linkDrag}
                                         name={tr('common:ungrouped')}
                                         groupKind={'app'}
-                                        items={groupItems(null)}
+                                        items={linkDrag.groups.get(null) ?? []}
                                         isAdmin={isAdmin}
                                         onAdd={openAddForGroup}
                                         onEdit={editor.openEditItem}
@@ -563,7 +563,7 @@ export default function HomePage({ initialDialog }: { initialDialog?: 'login' } 
                                         linkDrag={linkDrag}
                                         name={displayGroupName(g.name, lang)}
                                         groupKind={g.kind || 'app'}
-                                        items={groupItems(g.id)}
+                                        items={linkDrag.groups.get(g.id) ?? []}
                                         isAdmin={isAdmin}
                                         onAdd={openAddForGroup}
                                         onEdit={editor.openEditItem}

@@ -141,7 +141,7 @@ function GroupBlockImpl({
                     </>
                 ) : null}
                 {preview && (
-                    <span role="status" className="truncate rounded-md bg-black/60 px-2 py-1 text-xs text-white">
+                    <span role="status" className="sr-only">
                         {t('widgets:linkSlot', { group: name, position: preview.index + 1 })}
                     </span>
                 )}
@@ -232,12 +232,12 @@ function GroupBlockImpl({
                 })}
             </div>
             {items.length === 0 && (
-                <div className={`dashboard-panel rounded-2xl p-3 text-sm dashboard-secondary ${preview ? 'ring-2 ring-sky-200' : ''}`}>
-                    {t(preview ? 'widgets:dropLink' : 'widgets:noItems')}
+                <div className="link-empty dashboard-panel rounded-2xl p-3 text-sm dashboard-secondary">
+                    {t('widgets:noItems')}
                 </div>
             )}
             {links.length > 0 && (
-                <div className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 ${hasWidgets ? 'mt-3' : ''}`}>
+                <div className={`link-grid relative grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 ${hasWidgets ? 'mt-3' : ''}`}>
                     {links.map(a => {
                         const movable = acceptsLinks && a.source !== 'docker'
                         const isDragging = linkDrag.draggingId === a.id
@@ -245,23 +245,22 @@ function GroupBlockImpl({
                             <div
                                 key={a.id}
                                 data-link-id={movable ? a.id : undefined}
-                                className={`group/card relative ${movable ? 'link-card select-none' : ''} ${isDragging ? 'opacity-30' : ''}`}
+                                className={`group/card relative ${movable ? 'link-card select-none' : ''}`}
+                                data-link-slot={isDragging ? !!preview : undefined}
+                                inert={isDragging}
                                 onPointerDown={movable ? linkDrag.onPointerDown : undefined}
                                 onDragStart={e => {
                                     e.stopPropagation()
                                     e.preventDefault()
                                 }}
                             >
-                                {(preview?.before === a.id || preview?.after === a.id) && (
-                                    <span className={`absolute inset-y-0 w-1 rounded-full bg-sky-200 ${preview.before === a.id ? '-left-2' : '-right-2'}`} />
-                                )}
                                 {movable && (
                                     <span className="link-grip" title={t('widgets:moveLink')}>
                                         <GripVertical className="h-5 w-4" aria-hidden="true" />
                                     </span>
                                 )}
                                 {isAdmin && a.source !== 'docker' ? (
-                                    <div className="absolute right-2 top-2 z-10 flex gap-1 opacity-0 transition-opacity group-hover/card:opacity-100">
+                                    <div className="link-actions absolute right-2 top-2 z-10 flex gap-1 opacity-0 transition-opacity group-hover/card:opacity-100 focus-within:opacity-100">
                                         <button
                                             className="rounded-lg bg-black/50 p-1 text-white/80 backdrop-blur-sm hover:bg-black/70 hover:text-white"
                                             aria-label="edit"
@@ -294,7 +293,7 @@ function GroupBlockImpl({
                                     target="_blank"
                                     rel="noreferrer"
                                     draggable={false}
-                                    className="dashboard-panel group block rounded-2xl p-3 transition-all duration-200 ease-out hover:bg-black/35 hover:shadow-lg hover:shadow-black/10"
+                                    className="dashboard-panel group block rounded-2xl p-3 transition-[background-color,box-shadow] duration-200 ease-out hover:bg-black/35 hover:shadow-lg hover:shadow-black/10"
                                 >
                                     <div className="flex items-center gap-3">
                                         <div className="relative">

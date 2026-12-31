@@ -34,6 +34,7 @@ async function exerciseDashboard() {
         { id: 'sys', name: 'System Widgets', kind: 'system', sortOrder: 1 },
         { id: 'links', name: 'Links', kind: 'app', sortOrder: 2 },
         { id: 'empty', name: 'Empty', kind: 'app', sortOrder: 3 },
+        { id: 'row', name: 'Full row', kind: 'app', sortOrder: 4 },
     ]
     const apps = [
         { id: 'metrics', groupId: 'sys', name: 'Metrics', url: 'widget:metrics', widgetPositions: { 6: { row: 3, col: 4 } } },
@@ -45,6 +46,7 @@ async function exerciseDashboard() {
         { id: 'clocks', groupId: 'sys', name: 'World clock', url: 'widget:timezones', description: '{"clocks":[],"size":"wide"}' },
         { id: 'rss', groupId: 'sys', name: 'RSS', url: 'widget:rss', description: '{"size":"tall","feeds":["https://example.org/feed"]}' },
         { id: 'docker', groupId: 'sys', name: 'Docker', url: 'widget:docker' },
+        ...['one', 'two', 'three', 'four'].map(id => ({ id, name: id, groupId: 'row', url: location.origin, iconPath: 'lucide:Folder' })),
     ].map((app, sortOrder) => ({ ...app, sortOrder }))
     let settings = {
         language: 'en', siteTitle: 'Fixture', greeting: { enabled: false },
@@ -319,17 +321,20 @@ async function exerciseDashboard() {
         bubbles: true, cancelable: true, pointerType: 'mouse', isPrimary: true, pointerId: 1,
         clientX: point.left + 12, clientY: point.top + 15,
     }))
-    const dragItem = async (item, target, valid) => {
+    const dragItem = async (item, target, valid, inspect) => {
         target.scrollIntoView({ block: 'center' })
         const from = item.getBoundingClientRect()
         const to = target.getBoundingClientRect()
-        item.setPointerCapture = () => {}
+        const host = item.closest('[data-link-group]')
+        if (host) host.setPointerCapture = () => {}
         pointer(item, 'pointerdown', from)
         await new Promise(requestAnimationFrame)
         pointer(item, 'pointermove', to)
         await new Promise(requestAnimationFrame)
         check(!!find('[data-link-group] [role=status]') === valid, 'Unexpected link preview for ' + target.outerHTML.slice(0, 60))
-        pointer(item, 'pointerup', to)
+        check(document.querySelectorAll('[data-link-slot="true"]').length === Number(valid), 'Wrong number of landing slots')
+        if (inspect) inspect(host, to)
+        pointer(host ?? item, 'pointerup', to)
         await new Promise(requestAnimationFrame)
     }
     const link = () => find('[data-link-id=app]')
@@ -338,6 +343,21 @@ async function exerciseDashboard() {
     await dragItem(metrics.querySelector('.widget-title'), empty, false)
     await dragItem(link(), metrics, false)
     check(!layoutWrites && !moves.length, 'A forbidden drag changed the dashboard')
+    const row = find('[data-link-group=row] .link-grid')
+    row.style.gridTemplateColumns = 'repeat(4, minmax(0, 1fr))'
+    const rowOrder = () => [...row.children].map(el => el.dataset.linkId).join()
+    await dragItem(link(), find('[data-link-id=three]'), true, (host, to) => {
+        const lift = find('.link-lift')
+        check(lift?.inert && lift.textContent.includes('Test link') && lift.querySelector('svg') &&
+            lift.querySelector('[role=img]') && !lift.querySelector('button'), 'Missing card face or interactive drag copy')
+        check(rowOrder() === 'one,two,app,three,four' && row.lastElementChild.offsetTop > row.firstElementChild.offsetTop,
+            'Preview did not wrap the last link')
+        pointer(host, 'pointermove', { left: to.left + 1, top: to.top })
+        check(rowOrder() === 'one,two,app,three,four' && !moves.length, 'Moving cards changed the hit zone or wrote early')
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    check(!moves.length && !find('.link-lift, [data-link-slot]') && links.contains(link()) && rowOrder() === 'one,two,three,four',
+        'Escape left a preview or saved a move')
     await dragItem(link(), empty, true)
     await wait(() => resumeTransfer && links.hasAttribute('aria-busy'), 'Missing pending transfer')
     await dragItem(link(), empty, false)
